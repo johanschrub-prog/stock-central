@@ -2088,11 +2088,37 @@ function migrerRemontees(){
 function getRemonteesEffectuees(){
     return JSON.parse(localStorage.getItem("remonteesEffectuees") || "[]");
 }
+
 function saveRemonteesEffectuees(data){
-    if(data.length > 200){
-        data = data.slice(0, 200);
-    }
-    localStorage.setItem("remonteesEffectuees", JSON.stringify(data));
+    const liste = Array.isArray(data) ? data : [];
+    const limiteMs = Date.now() - (31 * 24 * 60 * 60 * 1000); // Au moins 1 mois (31 jours)
+
+    const filtrees = liste.filter(item => {
+        if (!item) return false;
+
+        let timestamp = NaN;
+        if (item.dateHeure) {
+            timestamp = new Date(item.dateHeure).getTime();
+        } else if (item.date) {
+            const brut = String(item.date).trim();
+            if (brut.includes("/")) {
+                const morceaux = brut.split(" ")[0].split("/");
+                if (morceaux.length === 3) {
+                    const iso = `${morceaux[2]}-${morceaux[1].padStart(2, "0")}-${morceaux[0].padStart(2, "0")}T00:00:00`;
+                    timestamp = new Date(iso).getTime();
+                }
+            } else {
+                timestamp = new Date(brut.length === 10 ? `${brut}T23:59:59` : brut).getTime();
+            }
+        }
+
+        // Si la date est absente ou illisible, on garde par sécurité
+        if (Number.isNaN(timestamp)) return true;
+
+        return timestamp >= limiteMs;
+    });
+
+    localStorage.setItem("remonteesEffectuees", JSON.stringify(filtrees));
 }
 function ouvrirStockFournisseur() {
     // Ferme le menu Outils s'il est ouvert pour laisser de la place à l'écran
