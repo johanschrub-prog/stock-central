@@ -3,6 +3,16 @@ let rclpData = JSON.parse(localStorage.getItem("rclpData")) || [];
 let caveDefautRCLP = localStorage.getItem("caveDefautRCLP") || "RCLP VIN";
 let cavesParArticleRCLP = JSON.parse(localStorage.getItem("cavesParArticleRCLP")) || {};
 
+function getStockHDLP(code) {
+    if (typeof stockParCave === "undefined" || !categories?.HDLP) return 0;
+    return categories.HDLP.reduce((somme, cave) => somme + Number(stockParCave[cave]?.[code] || 0), 0);
+}
+
+function getStockRCLP(code) {
+    if (typeof stockParCave === "undefined" || !categories?.RCLP) return 0;
+    return categories.RCLP.reduce((somme, cave) => somme + Number(stockParCave[cave]?.[code] || 0), 0);
+}
+
 function ouvrirRemonteeRCLP(){
     renderRemonteeRCLP();
 }
@@ -69,7 +79,7 @@ function chargerArticlesRCLP(){
 
     const dejaVus = new Set();
 
-    Object.values(catalogueArticles).forEach(article => {
+    Object.values(catalogueArticles || {}).forEach(article => {
         const code = String(article.code);
         if(dejaVus.has(code)){
             return;
@@ -115,7 +125,6 @@ function renderContenuRCLP(){
 
         html += `
         <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 15px; margin-bottom: 15px; background: #fff;">
-            <!-- En-tête Article -->
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
                 <div>
                     <h3 style="margin: 0 0 5px 0; font-size: 16px; color: #333;">${article.article}</h3>
@@ -125,7 +134,6 @@ function renderContenuRCLP(){
                 </div>
             </div>
 
-            <!-- Badges de stock -->
             <div style="display: flex; gap: 10px; margin-bottom: 12px;">
                 <span style="background: #e7f1ff; color: #0d6efd; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
                     📦 HDLP : ${stockHDLP}
@@ -137,7 +145,6 @@ function renderContenuRCLP(){
 
             <hr style="border: none; border-top: 1px solid #eee; margin: 10px 0;">
 
-            <!-- Grille de saisie (Remontée / Redescente) -->
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
                 <div>
                     <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">⬆️ Remontée</label>
@@ -164,7 +171,6 @@ function renderContenuRCLP(){
                 </div>
             </div>
 
-            <!-- Bouton d'action OK -->
             <button 
             onclick="validerQuantiteRCLP('${article.id}')"
             style="width: 100%; background: #198754; color: white; border: none; padding: 10px; font-weight: bold; font-size: 14px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
@@ -227,7 +233,6 @@ function renderResumeRCLP(){
 
         html += `
         <div class="card card-resume" id="resume_${article.id}" onclick="surlignerArticleResume('${article.id}')" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 15px; margin-bottom: 15px; background: #fff; transition: background 0.2s; cursor: pointer;">
-            <!-- En-tête -->
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
                 <div>
                     <h4 style="margin: 0 0 4px 0; font-size: 16px; color: #333;">${article.article}</h4>
@@ -245,7 +250,6 @@ function renderResumeRCLP(){
 
             <hr style="border: none; border-top: 1px solid #eee; margin: 10px 0;">
 
-            <!-- Détails des quantités -->
             <div style="display: flex; gap: 15px; margin-bottom: 12px; font-size: 14px;">
                 <span style="background: #e7f1ff; color: #0d6efd; padding: 6px 10px; border-radius: 6px; font-weight: bold;">
                     ⬆️ Remontée : ${remontee}
@@ -255,7 +259,6 @@ function renderResumeRCLP(){
                 </span>
             </div>
 
-            <!-- Paramètres de validation (Checkbox + Cave d'origine) -->
             <div style="display: grid; grid-template-columns: auto 1fr; gap: 15px; align-items: center; background: #f8f9fa; padding: 10px; border-radius: 8px;">
                 <label style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 14px; cursor: pointer;">
                     <input type="checkbox" id="check_${article.id}" checked style="width: 18px; height: 18px; cursor: pointer;">
@@ -271,4 +274,177 @@ function renderResumeRCLP(){
                             cavesParArticleRCLP['${article.code}'] = this.value;
                             localStorage.setItem('cavesParArticleRCLP', JSON.stringify(cavesParArticleRCLP));
                             caveDefautRCLP = this.value;
-                            localStorage.set
+                            localStorage.setItem('caveDefautRCLP', this.value);
+                        "
+                    >
+                        <option value="RCLP SOFT" ${caveSelectionnee === 'RCLP SOFT' ? 'selected' : ''}>RCLP SOFT</option>
+                        <option value="RCLP VIN" ${caveSelectionnee === 'RCLP VIN' ? 'selected' : ''}>RCLP VIN</option>
+                        <option value="RCLP ALCOOL" ${caveSelectionnee === 'RCLP ALCOOL' ? 'selected' : ''}>RCLP ALCOOL</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        `;
+    });
+
+    if(totalArticles === 0){
+        html += `
+        <div class="card" style="text-align: center; padding: 30px; color: #666;">
+            <p>Aucune quantité saisie pour le moment.</p>
+        </div>
+        `;
+    } else {
+        html += `
+        <div class="card" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 20px; background: #f8f9fa; margin-top: 20px;">
+            <h4 style="margin: 0 0 10px 0; font-size: 16px; color: #333;">Récapitulatif global</h4>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 15px; font-size: 14px;">
+                <span>Total articles : <b>${totalArticles}</b></span>
+                <span>Total quantités : <b>${totalQuantites}</b></span>
+            </div>
+            
+            <div style="margin-bottom: 15px;">
+                <label style="font-size: 13px; font-weight: bold; color: #495057; display: block; margin-bottom: 5px;">📅 Date de remontée</label>
+                <input type="date" id="dateRemonteeRCLP" value="${new Date().toISOString().split("T")[0]}" style="width: 100%; padding: 10px; border: 1px solid #ced4da; border-radius: 6px; font-size: 16px; box-sizing: border-box; background: white;">
+            </div>
+
+            <button onclick="validerRemonteeResumeRCLP()" style="width: 100%; background: #198754; color: white; border: none; padding: 12px; font-weight: bold; font-size: 16px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                ✅ Valider la remontée
+            </button>
+        </div>
+        `;
+    }
+
+    document.getElementById("contenuRCLP").innerHTML = html;
+}
+
+function retirerArticleResumeRCLP(id){
+    const article = rclpData.find(a => a.id === id);
+    if(article){
+        article.remontee = 0;
+        article.redescente = 0;
+    }
+
+    if (typeof save === "function") save();
+    localStorage.setItem("rclpData", JSON.stringify(rclpData));
+    renderResumeRCLP();
+}
+
+function validerRemonteeResumeRCLP(){
+    const date = document.getElementById("dateRemonteeRCLP").value;
+    const mouvements = [];
+    const validationId = crypto.randomUUID();
+    const remontees = typeof getRemonteesEffectuees === "function" ? getRemonteesEffectuees() : [];
+    const historiqueGlobal = JSON.parse(localStorage.getItem("mouvements")) || [];
+
+    rclpData.forEach(article => {
+        const remontee = Number(article.remontee || 0);
+        const redescente = Number(article.redescente || 0);
+
+        if(remontee <= 0 && redescente <= 0){
+            return;
+        }
+
+        const coche = document.getElementById("check_" + article.id);
+        if(!coche || !coche.checked){
+            return;
+        }
+
+        const selectCave = document.getElementById("cave_" + article.id);
+        const code = String(article.code);
+        const cave = selectCave ? selectCave.value : (cavesParArticleRCLP[code] || caveDefautRCLP);
+
+        cavesParArticleRCLP[code] = cave;
+
+        if(!stockParCave[cave]) stockParCave[cave] = {};
+        const stockActuel = Number(stockParCave[cave][code] || 0);
+        const nouveauStock = stockActuel - remontee + redescente;
+
+        if(nouveauStock === 0){
+            delete stockParCave[cave][code];
+        } else {
+            stockParCave[cave][code] = nouveauStock;
+        }
+
+        mouvements.push({
+            article: article.article,
+            code: code,
+            remontee: remontee,
+            redescente: redescente,
+            cave: cave,
+            date: date,
+            type: "Mouvement RCLP"
+        });
+
+        if(remontee > 0){
+            remontees.unshift({
+                id: crypto.randomUUID(),
+                validationId: validationId,
+                date: date,
+                dateHeure: new Date().toISOString(),
+                type: "RCLP",
+                cave: cave,
+                caveOrigine: cave,
+                articleId: article.id,
+                code: code,
+                designation: article.article,
+                quantite: remontee,
+                quantiteOrigine: remontee
+            });
+
+            historiqueGlobal.push({
+                date: new Date().toISOString(),
+                code: code,
+                article: article.article,
+                cave: cave,
+                type: "SORTIE",
+                quantite: remontee,
+                origine: "REMONTEE RCLP"
+            });
+        }
+
+        if(redescente > 0){
+            remontees.unshift({
+                id: crypto.randomUUID(),
+                validationId: validationId,
+                date: date,
+                dateHeure: new Date().toISOString(),
+                type: "REDESCENTE RCLP",
+                cave: cave,
+                caveOrigine: cave,
+                articleId: article.id,
+                code: code,
+                designation: article.article,
+                quantite: redescente,
+                quantiteOrigine: redescente
+            });
+
+            historiqueGlobal.push({
+                date: new Date().toISOString(),
+                code: code,
+                article: article.article,
+                cave: cave,
+                type: "ENTREE",
+                quantite: redescente,
+                origine: "REDESCENTE RCLP"
+            });
+        }
+
+        article.remontee = 0;
+        article.redescente = 0;
+    });
+
+    if (typeof saveRemonteesEffectuees === "function") saveRemonteesEffectuees(remontees);
+    if (typeof save === "function") save();
+    localStorage.setItem("rclpData", JSON.stringify(rclpData));
+    localStorage.setItem("mouvements", JSON.stringify(historiqueGlobal));
+    localStorage.setItem("cavesParArticleRCLP", JSON.stringify(cavesParArticleRCLP));
+
+    alert(mouvements.length + " article(s) validé(s)");
+    changerOngletRCLP("rclp");
+}
+
+function surlignerArticleResume(id){
+    const carte = document.getElementById("resume_" + id);
+    if(!carte) return;
+    carte.classList.toggle("article-selectionne");
+}
