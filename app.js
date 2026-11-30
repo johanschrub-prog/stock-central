@@ -1556,7 +1556,7 @@ function importerExcel(event){
     reader.onload = function(e){
         const workbook = XLSX.read(e.target.result, { type: "array" });
         
-        catalogueArticles = {};
+        // On ne vide PLUS catalogueArticles ici pour garder les prix, colisages et fournisseurs existants !
         stockParCave = {
             "HDLP MINI BAR": {},
             "HDLP SOFT": {},
@@ -1577,20 +1577,23 @@ function importerExcel(event){
             rows.forEach(row => {
                 const code = String(row.NA || row.CODE || "").trim();
                 if (!code) return;
+                
                 const ancienArticle = catalogueArticles[code];
                 const colisage = Number(ancienArticle?.colisage || 1);
                 const stockInventaire = (Number(row.PAQUET || 0) * colisage) + Number(row.PIECE || 0);
+                
                 if (!catalogueArticles[code]) {
                     catalogueArticles[code] = {
                         code: code,
-                        article: ancienArticle?.article || row.ARTICLE || "",
-                        categorie: ancienArticle?.categorie || "",
-                        prix: Number(ancienArticle?.prix || 0),
-                        fournisseur: ancienArticle?.fournisseur || "",
-                        codeFournisseur: ancienArticle?.codeFournisseur || "",
+                        article: row.ARTICLE || "",
+                        categorie: "",
+                        prix: 0,
+                        fournisseur: "",
+                        codeFournisseur: "",
                         colisage: colisage
                     };
                 }
+                
                 if (!stockParCave[categorie]) stockParCave[categorie] = {};
                 if (stockInventaire > 0) {
                     stockParCave[categorie][code] = stockInventaire;
