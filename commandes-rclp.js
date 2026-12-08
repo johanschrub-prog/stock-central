@@ -64,9 +64,7 @@ function nouvelleCommandeRCLP(){
             style="width: 100%; padding: 10px; font-size: 16px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box;">
             <datalist id="listeFournisseurs">
             ${
-                fournisseurs
-                .map(f => `<option value="${f.nom}">`)
-                .join("")
+                typeof fournisseurs !== 'undefined' ? fournisseurs.map(f => `<option value="${f.nom}">`).join("") : ""
             }
             </datalist>
         </div>
@@ -192,9 +190,34 @@ function chargerArticlesCommandeRCLP(){
     const fournisseur = document.getElementById("fournisseurCommandeRCLP")?.value || "";
     const recherche = document.getElementById("rechercheCommandeRCLP")?.value?.toLowerCase() || "";
     let html = "";
-    Object.keys(catalogueArticles).forEach(code => {
-        const article = catalogueArticles[code];
-        
+
+    let catArticles = typeof catalogueArticles !== 'undefined' ? catalogueArticles : {};
+    if(Object.keys(catArticles).length === 0){
+        try {
+            const inventaireStock = JSON.parse(localStorage.getItem("inventaireRCLP")) || {};
+            Object.keys(inventaireStock).forEach(onglet => {
+                inventaireStock[onglet].forEach(p => {
+                    catArticles[p.code] = {
+                        article: p.article,
+                        codeFournisseur: p.codeFournisseur || "",
+                        fournisseur: p.fournisseur || "",
+                        prix: p.prix || 0,
+                        colisage: p.colisage || 1
+                    };
+                });
+            });
+        } catch(e) {}
+    }
+
+    if(Object.keys(catArticles).length === 0){
+        const contenu = document.getElementById("contenuCommandeRCLP");
+        if(contenu) contenu.innerHTML = `<div style="text-align: center; padding: 20px; color: #666;">Aucun article disponible. Veuillez d'abord importer votre inventaire.</div>`;
+        return;
+    }
+
+    Object.keys(catArticles).forEach(code => {
+        const article = catArticles[code];
+
         if(fournisseur !== "" && String(article.fournisseur || "") !== fournisseur){
             return;
         }
@@ -205,14 +228,23 @@ function chargerArticlesCommandeRCLP(){
         if(recherche !== "" && !match){
             return;
         }
-        const caveMemo = memoCaves[code] || destinationDefautRCLP;
+
+        const caveMemo = (typeof memoCaves !== 'undefined' ? memoCaves[code] : null) || destinationDefautRCLP;
         const dejaAjoute = Boolean(commandeRCLPArticles[code]);
-        const cartonsVal = commandeRCLPCourante[code]?.cartons || 0;
-        const piecesVal = commandeRCLPCourante[code]?.pieces || 0;
-        const colisage = article.colisage || 1;
-        const prix = article.prix || 0;
+        const courant = commandeRCLPCourante[code] || {};
+        const cartonsVal = courant.cartons ?? 0;
+        const piecesVal = courant.pieces ?? 0;
+        const colisage = Number(article.colisage) || 1;
+
+        const prixCatalogue = Number(article.prix) || 0;
+        const prixActuel = courant.prixModifie
+            ? Number(courant.prix || 0)
+            : (dejaAjoute ? Number(commandeRCLPArticles[code].prix || prixCatalogue) : prixCatalogue);
+
+        const prixPaquetActuel = prixActuel * colisage;
         const totalPcs = (cartonsVal * colisage) + piecesVal;
-        const sousTotal = (totalPcs * prix).toFixed(2);
+        const sousTotal = (totalPcs * prixActuel).toFixed(2);
+        const nomEscaped = String(article.article || "").replace(/'/g, "\\'");
 
         html += `
         <div
@@ -243,9 +275,12 @@ function chargerArticlesCommandeRCLP(){
                     🏢 ${article.fournisseur || "-"}
                 </span>
             </div>
-            <div style="display: flex; gap: 10px; margin-bottom: 12px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
                 <span style="background: #e2f0d9; color: #2b542c; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
-                    💶 Prix pièce : ${Number(prix).toFixed(2)} €
+                    💶 Prix pièce : ${prixActuel.toFixed(2)} €
+                </span>
+                <span style="background: #e2f0d9; color: #2b542c; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
+                    📦 Prix paquet (${colisage}) : ${prixPaquetActuel.toFixed(2)} €
                 </span>
                 <span style="background: #fff3cd; color: #856404; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
                     📦 Colisage : ${colisage}
@@ -256,7 +291,7 @@ function chargerArticlesCommandeRCLP(){
                 <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">
                     📍 Stock destination
                 </label>
-             <select
+                <select
                 id="destination_${code}"
                 style="width: 100%; padding: 9px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; background: #fff; box-sizing: border-box;"
                 onchange="
@@ -275,9 +310,10 @@ function chargerArticlesCommandeRCLP(){
                     <option ${caveMemo==="RCLP ALCOOL" ? "selected" : ""}>RCLP ALCOOL</option>
                 </select>
             </div>
-         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
                 <div>
-                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">📦 Cartons</label>
+                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">📦 Cartons / Paquets</label>
                     <input
                     type="number"
                     id="cartons_${code}"
@@ -289,7 +325,7 @@ function chargerArticlesCommandeRCLP(){
                         }
                     "
                     value="${cartonsVal ? cartonsVal : ''}"
-                    oninput="calculCommandeHDLP('${code}', ${colisage}, ${prix})">
+                    oninput="calculCommandeRCLP('${code}', ${colisage})">
                 </div>
                 <div>
                     <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">🍾 Pièces</label>
@@ -300,30 +336,44 @@ function chargerArticlesCommandeRCLP(){
                     onkeydown="
                         if(event.key==='Enter'){
                             event.preventDefault();
-                            validerArticleCommandeHDLP(
-                                '${code}',
-                                '${article.article.replace(/'/g, "\\'")}',
-                                ${colisage},
-                                ${prix}
-                            );
+                            validerArticleCommandeRCLP('${code}', '${nomEscaped}', ${colisage});
                         }
                     "
                     value="${piecesVal ? piecesVal : ''}"
-                    oninput="calculCommandeHDLP('${code}', ${colisage}, ${prix})">
+                    oninput="calculCommandeRCLP('${code}', ${colisage})">
                 </div>
             </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">💶 Prix pièce (€)</label>
+                    <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="prixPiece_${code}"
+                    style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: right;"
+                    value="${prixActuel.toFixed(2)}"
+                    oninput="majPrixDepuisPieceRCLP('${code}', ${colisage})">
+                </div>
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">📦 Prix paquet (€)</label>
+                    <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="prixPaquet_${code}"
+                    style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: right;"
+                    value="${prixPaquetActuel.toFixed(2)}"
+                    oninput="majPrixDepuisPaquetRCLP('${code}', ${colisage})">
+                </div>
+            </div>
+
             <div id="total_${code}" style="background: #f8f9fa; padding: 8px 12px; border-radius: 6px; text-align: right; font-weight: bold; color: #333; font-size: 14px; margin-bottom: 12px;">
                 ${totalPcs} pièce(s) - ${sousTotal} €
             </div>
             <button
-            onclick="
-                validerArticleCommandeRCLP(
-                    '${code}',
-                    '${article.article.replace(/'/g, "\\'")}',
-                    ${colisage},
-                    ${prix}
-                )
-            "
+            onclick="validerArticleCommandeRCLP('${code}', '${nomEscaped}', ${colisage})"
             style="width: 100%; background: #198754; color: white; border: none; padding: 11px; font-weight: bold; font-size: 15px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
                 ✅ OK
             </button>
@@ -333,32 +383,77 @@ function chargerArticlesCommandeRCLP(){
     document.getElementById("contenuCommandeRCLP").innerHTML = html;
 }
 
-function calculCommandeRCLP(code, colisage, prix){
+function majPrixDepuisPieceRCLP(code, colisage){
+    const col = Number(colisage) || 1;
+    const prixPiece = Math.max(0, Number(document.getElementById("prixPiece_" + code)?.value || 0));
+    const prixPaquet = prixPiece * col;
+
+    const champPaquet = document.getElementById("prixPaquet_" + code);
+    if(champPaquet && document.activeElement !== champPaquet){
+        champPaquet.value = prixPaquet.toFixed(2);
+    }
+
+    commandeRCLPCourante[code] = {
+        ...(commandeRCLPCourante[code] || {}),
+        prix: prixPiece,
+        prixModifie: true
+    };
+    calculCommandeRCLP(code, col);
+}
+
+function majPrixDepuisPaquetRCLP(code, colisage){
+    const col = Number(colisage) || 1;
+    const prixPaquet = Math.max(0, Number(document.getElementById("prixPaquet_" + code)?.value || 0));
+    const prixPiece = prixPaquet / col;
+
+    const champPiece = document.getElementById("prixPiece_" + code);
+    if(champPiece && document.activeElement !== champPiece){
+        champPiece.value = prixPiece.toFixed(2);
+    }
+
+    commandeRCLPCourante[code] = {
+        ...(commandeRCLPCourante[code] || {}),
+        prix: prixPiece,
+        prixModifie: true
+    };
+    calculCommandeRCLP(code, col);
+}
+
+function calculCommandeRCLP(code, colisage){
+    const col = Number(colisage) || 1;
     const cartons = Number(document.getElementById("cartons_" + code)?.value || 0);
     const pieces = Number(document.getElementById("pieces_" + code)?.value || 0);
-    
+    const prix = Math.max(0, Number(document.getElementById("prixPiece_" + code)?.value || 0));
+
     commandeRCLPCourante[code] = {
+        ...(commandeRCLPCourante[code] || {}),
         cartons: cartons,
-        pieces: pieces
+        pieces: pieces,
+        prix: prix,
+        prixModifie: true
     };
-    
-    const totalPieces = (cartons * colisage) + pieces;
+
+    const totalPieces = (cartons * col) + pieces;
     const montant = totalPieces * prix;
     const zone = document.getElementById("total_" + code);
-    
+
     if(zone){
         zone.innerHTML = totalPieces + " pièce(s) - " + montant.toFixed(2) + " €";
     }
 }
 
-function validerArticleCommandeRCLP(code, articleNom, colisage, prix){
+function validerArticleCommandeRCLP(code, articleNom, colisage){
+    const col = Number(colisage) || 1;
     const cartons = Number(document.getElementById("cartons_" + code)?.value || 0);
     const pieces = Number(document.getElementById("pieces_" + code)?.value || 0);
+    const prix = Math.max(0, Number(document.getElementById("prixPiece_" + code)?.value || 0));
     const destination = document.getElementById("destination_" + code)?.value || "";
+
     destinationDefautRCLP = destination;
     localStorage.setItem("destinationDefautRCLP", destination);
-    
-    memoCaves[code] = destination;
+
+    if(typeof memoCaves !== 'undefined') memoCaves[code] = destination;
+
     if(cartons <= 0 && pieces <= 0){
         delete commandeRCLPArticles[code];
         delete commandeRCLPCourante[code];
@@ -368,19 +463,28 @@ function validerArticleCommandeRCLP(code, articleNom, colisage, prix){
         alert("Aucune quantité saisie");
         return;
     }
-    const totalPieces = (cartons * colisage) + pieces;
+
+    const totalPieces = (cartons * col) + pieces;
     const montant = totalPieces * prix;
+
     commandeRCLPArticles[code] = {
         code: code,
         article: articleNom,
-        codeFournisseur: catalogueArticles[code]?.codeFournisseur || "",
+        codeFournisseur: (typeof catalogueArticles !== 'undefined' && catalogueArticles[code]?.codeFournisseur) || "",
         cartons: cartons,
         pieces: pieces,
-        colisage: colisage,
+        colisage: col,
         totalPieces: totalPieces,
         prix: prix,
         montant: montant,
         destination: destination
+    };
+
+    commandeRCLPCourante[code] = {
+        cartons: cartons,
+        pieces: pieces,
+        prix: prix,
+        prixModifie: true
     };
 
     const totalCommande = Object.values(commandeRCLPArticles).reduce((total, a) => total + Number(a.montant || 0), 0);
@@ -400,6 +504,7 @@ function validerArticleCommandeRCLP(code, articleNom, colisage, prix){
         champCode.focus();
         champCode.select();
     }
+
     alert(articleNom + " ajouté à la commande ✅");
 }
 
@@ -605,364 +710,37 @@ function ajouterProduitCommandeRCLP(commandeId){
     
     const articleTrouveEntry = Object.entries(catalogueArticles).find(([code, a]) =>
         String(a.article || "").toLowerCase().includes(recherche.toLowerCase()) ||
-        String(code).toLowerCase().includes(recherche.toLowerCase()) ||
-        String(a.codeFournisseur || "").toLowerCase().includes(recherche.toLowerCase())
+        String(code || "").toLowerCase().includes(recherche.toLowerCase())
     );
     if(!articleTrouveEntry){
         alert("Article introuvable");
         return;
     }
-    const codeTrouve = articleTrouveEntry[0];
-    const articleTrouve = articleTrouveEntry[1];
-    const existe = commande.articles.find(a => String(a.code) === String(codeTrouve));
-    if(existe){
-        alert("Cet article est déjà présent");
-        return;
-    }
-    commande.articles.push({
-        code: codeTrouve,
-        article: articleTrouve.article,
-        codeFournisseur: articleTrouve.codeFournisseur || "",
-        cartons: 0,
-        pieces: 0,
-        colisage: Number(articleTrouve.colisage || 1),
-        totalPieces: 0,
-        prix: Number(articleTrouve.prix || 0),
-        montant: 0,
-        destination: memoCaves[codeTrouve] || "RCLP VIN"
-    });
-    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-    ouvrirDetailCommandeRCLP(commandeId);
-    alert("Article ajouté ✅");
-}
+    const [code, articleTrouve] = articleTrouveEntry;
+    const colisage = Number(articleTrouve.colisage) || 1;
+    const prix = Number(articleTrouve.prix) || 0;
 
-function sauvegarderCommandeRCLP(id){
-    const commande = commandesRCLP.find(c => c.id === id);
-    if(!commande) return;
-    commande.articles.forEach(article => {
-        article.cartons = Number(document.getElementById(`cartons_${id}_${article.code}`)?.value || 0);
-        article.pieces = Number(document.getElementById(`pieces_${id}_${article.code}`)?.value || 0);
-        article.destination = document.getElementById(`destination_${id}_${article.code}`)?.value || "";
-        memoCaves[article.code] = article.destination;
-        article.codeFournisseur = document.getElementById(`codeFournisseur_${id}_${article.code}`)?.value || "";
-        
-        if(catalogueArticles[article.code]){
-            catalogueArticles[article.code].codeFournisseur = article.codeFournisseur;
-        }
-        article.prix = Number(document.getElementById(`prixReception_${id}_${article.code}`)?.value || 0);
-        article.totalPieces = (article.cartons * Number(article.colisage || 1)) + article.pieces;
-        article.montant = article.totalPieces * article.prix;
-    });
-    commande.montantTotal = commande.articles.reduce((total, a) => total + Number(a.montant || 0), 0);
-    save();
-    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-    alert("Commande mise à jour ✅");
-    ouvrirDetailCommandeRCLP(id);
-}
-
-function recalculerDetailCommandeRCLP(id, code, colisage){
-    const cartons = Number(document.getElementById(`cartons_${id}_${code}`)?.value || 0);
-    const pieces = Number(document.getElementById(`pieces_${id}_${code}`)?.value || 0);
-    const totalPieces = (cartons * colisage) + pieces;
-    const zone = document.getElementById(`totalDetail_${code}`);
-    if(zone){
-        zone.innerHTML = totalPieces;
-    }
-}
-
-function receptionnerCommandeRCLP(id){
-    const commande = commandesRCLP.find(c => c.id === id);
-    if(!commande) return;
-    if(commande.statut === "RECEPTIONNEE") return;
-    if(!confirm("Confirmer la réception de la commande ?")) return;
-
-    const historiqueGlobal = JSON.parse(localStorage.getItem("mouvements")) || [];
-    commande.articles.forEach(article => {
-        article.prix = Number(document.getElementById(`prixReception_${id}_${article.code}`)?.value || article.prix || 0);
-        const montantReception = Number(document.getElementById(`montantReception_${id}_${article.code}`)?.value || article.montant || 0);
-        const prixReception = article.totalPieces > 0 ? montantReception / article.totalPieces : 0;
-        article.prix = prixReception;
-        
-        const destination = article.destination;
-        const code = String(article.code);
-        memoCaves[code] = destination;
-        
-        if(!stockParCave[destination]) stockParCave[destination] = {};
-        const stockActuel = Number(stockParCave[destination][code] || 0);
-        stockParCave[destination][code] = stockActuel + Number(article.totalPieces || 0);
-        
-        if(catalogueArticles[code]){
-            catalogueArticles[code].prix = Number(prixReception.toFixed(2));
-            catalogueArticles[code].codeFournisseur = article.codeFournisseur || "";
-        }
-        
-        historiqueGlobal.push({
-            date: new Date().toISOString(),
-            code: code,
-            article: article.article,
-            cave: destination,
-            type: "ENTREE",
-            quantite: Number(article.totalPieces || 0),
-            origine: "COMMANDE RCLP",
-            fournisseur: commande.fournisseur || ""
-        });
-    });
-    commande.statut = "RECEPTIONNEE";
-    commande.dateReception = new Date().toLocaleString();
-    commande.dateReceptionISO = new Date().toISOString().split("T")[0];
-    commande.factureRecue = false;
-    save();
-    localStorage.setItem("mouvements", JSON.stringify(historiqueGlobal));
-    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-    alert("✅ Commande réceptionnée");
-    ouvrirDetailCommandeRCLP(id);
-}
-
-function majPrixReceptionRCLP(commandeId, code, totalPieces){
-    const montant = Number(document.getElementById(`montantReception_${commandeId}_${code}`)?.value || 0);
-    if(totalPieces <= 0) return;
-
-    const nouveauPrix = montant / totalPieces;
-    const champPrix = document.getElementById(`prixReception_${commandeId}_${code}`);
-    if(champPrix){
-        champPrix.value = nouveauPrix.toFixed(4);
-    }
-}
-
-function majMontantReceptionRCLP(commandeId, code){
-    const commande = commandesRCLP.find(c => c.id === commandeId);
-    if(!commande) return;
-    const article = commande.articles.find(a => String(a.code) === String(code));
-    if(!article) return;
-    const prix = Number(document.getElementById(`prixReception_${commandeId}_${code}`)?.value || 0);
-    const montant = prix * Number(article.totalPieces || 0);
-    const champMontant = document.getElementById(`montantReception_${commandeId}_${code}`);
-    if(champMontant){
-        champMontant.value = montant.toFixed(2);
-    }
-}
-
-function supprimerLigneCommandeRCLP(commandeId, code){
-    const commande = commandesRCLP.find(c => c.id === commandeId);
-    if(!commande) return;
-    commande.articles = commande.articles.filter(a => String(a.code) !== String(code));
-    commande.montantTotal = commande.articles.reduce((total, a) => total + Number(a.montant || 0), 0);
-    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-    ouvrirDetailCommandeRCLP(commandeId);
-}
-
-function listeCommandesReceptionneesRCLP(){
-    const champRecherche = document.getElementById("rechercheReceptionRCLP");
-    if(champRecherche){ filtreRechercheReceptionRCLP = champRecherche.value.toLowerCase(); }
-    const recherche = filtreRechercheReceptionRCLP;
-    
-    const champDateDebut = document.getElementById("dateDebutReceptionRCLP");
-    if(champDateDebut){ filtreDateDebutReceptionRCLP = champDateDebut.value; }
-    const dateDebut = filtreDateDebutReceptionRCLP;
-    
-    const champDateFin = document.getElementById("dateFinReceptionRCLP");
-    if(champDateFin){ filtreDateFinReceptionRCLP = champDateFin.value; }
-    const dateFin = filtreDateFinReceptionRCLP;
-    
-    const caseFactureRecue = document.getElementById("factureRecueFiltreRCLP");
-    if(caseFactureRecue){ filtreFactureReceptionRCLP = caseFactureRecue.checked; }
-    const factureRecueSeulement = filtreFactureReceptionRCLP;
-
-    const caseFactureManquante = document.getElementById("factureManquanteFiltreRCLP");
-    const factureManquanteSeulement = caseFactureManquante ? caseFactureManquante.checked : false;
-
-    let html = `
-    <div class="card" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 20px; background: #fff;">
-        <div style="margin-bottom: 15px;">
-            <button onclick="ouvrirCommandeRCLP()" style="padding: 6px 14px; font-weight: bold; border-radius: 6px; cursor: pointer; border: 1px solid #ccc; background: #f8f9fa;">
-                ⬅ Retour
-            </button>
-        </div>
-        <h2 style="margin-top: 0; color: #333; font-size: 20px;">✅ Commandes RCLP réceptionnées</h2>
-        <br>
-        <div style="background: #f8f9fa; padding: 15px; border-radius: 10px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 12px;">
-            <div>
-                <label style="font-size: 13px; font-weight: bold; color: #495057; display: block; margin-bottom: 4px;">🔍 Recherche</label>
-                <input
-                id="rechercheReceptionRCLP"
-                value="${recherche}"
-                placeholder="Fournisseur ou article..."
-                onkeyup="filtrerReceptionRCLP()"
-                style="width: 100%; padding: 9px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box;">
-            </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                <div>
-                    <label style="font-size: 13px; font-weight: bold; color: #495057; display: block; margin-bottom: 4px;">📅 Du</label>
-                    <input
-                    type="date"
-                    id="dateDebutReceptionRCLP"
-                    value="${dateDebut}"
-                    onchange="listeCommandesReceptionneesRCLP()"
-                    style="width: 100%; padding: 8px; font-size: 14px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; background: white;">
-                </div>
-                <div>
-                    <label style="font-size: 13px; font-weight: bold; color: #495057; display: block; margin-bottom: 4px;">📅 Au</label>
-                    <input
-                    type="date"
-                    id="dateFinReceptionRCLP"
-                    value="${dateFin}"
-                    onchange="listeCommandesReceptionneesRCLP()"
-                    style="width: 100%; padding: 8px; font-size: 14px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; background: white;">
-                </div>
-            </div>
-            <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-                <label style="display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; cursor: pointer;">
-                    <input
-                    type="checkbox"
-                    id="factureRecueFiltreRCLP"
-                    ${factureRecueSeulement ? "checked" : ""}
-                    onchange="listeCommandesReceptionneesRCLP()"
-                    style="width: 16px; height: 16px; cursor: pointer;">
-                    Facture reçue uniquement
-                </label>
-                <label style="display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; cursor: pointer;">
-                    <input
-                    type="checkbox"
-                    id="factureManquanteFiltreRCLP"
-                    ${factureManquanteSeulement ? "checked" : ""}
-                    onchange="listeCommandesReceptionneesRCLP()"
-                    style="width: 16px; height: 16px; cursor: pointer;">
-                    Facture manquante uniquement
-                </label>
-            </div>
-        </div>
-    `;
-    let commandesReceptionnees = commandesRCLP.filter(c => c.statut === "RECEPTIONNEE");
-    commandesReceptionnees = commandesReceptionnees.filter(cmd => {
-        const matchRecherche = recherche === "" || 
-            cmd.fournisseur?.toLowerCase().includes(recherche) || 
-            cmd.articles.some(a => a.article?.toLowerCase().includes(recherche));
-        
-        const dateCommande = cmd.dateReceptionISO || "";
-        const matchDateDebut = dateDebut === "" || dateCommande >= dateDebut;
-        const matchDateFin = dateFin === "" || dateCommande <= dateFin;
-        
-        let matchFacture = true;
-        if (factureRecueSeulement) {
-            matchFacture = cmd.factureRecue === true;
-        } else if (factureManquanteSeulement) {
-            matchFacture = !cmd.factureRecue;
-        }
-
-        return matchRecherche && matchDateDebut && matchDateFin && matchFacture;
-    });
-
-    if(commandesReceptionnees.length === 0){
-        html += `
-        <div style="text-align: center; padding: 30px; color: #666; background: #f8f9fa; border-radius: 8px;">
-            <p style="margin: 0; font-size: 15px;">Aucune commande trouvée.</p>
-        </div>
-        `;
+    const existant = commande.articles.find(a => String(a.code) === String(code));
+    if(existant){
+        existant.pieces = Number(existant.pieces || 0) + 1;
+        existant.totalPieces = (Number(existant.cartons || 0) * colisage) + existant.pieces;
+        existant.montant = existant.totalPieces * Number(existant.prix || prix);
     } else {
-        commandesReceptionnees.slice().reverse().forEach(cmd => {
-            html += `
-            <div
-            class="card commandeReceptionRCLP"
-            data-fournisseur="${cmd.fournisseur}"
-            data-articles="${cmd.articles.map(a => a.article).join(' ')}"
-            style="border: 1px solid #e9ecef; border-radius: 10px; padding: 15px; margin-bottom: 15px; background: #fcfcfc; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
-                    <div>
-                        <h4 style="margin: 0 0 5px 0; font-size: 16px; color: #333;">🚚 ${cmd.fournisseur}</h4>
-                        <span style="font-size: 12px; color: #666;">📅 ${cmd.dateReception || cmd.date}</span>
-                    </div>
-                    <span style="background: ${cmd.factureRecue ? '#d1e7dd' : '#f8d7da'}; color: ${cmd.factureRecue ? '#0f5132' : '#842029'}; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
-                        ${cmd.factureRecue ? "Facture reçue ✅" : "Facture manquante ❌"}
-                    </span>
-                </div>
-                <div style="display: flex; gap: 15px; margin-bottom: 15px; font-size: 14px;">
-                    <span style="background: #e7f1ff; color: #0d6efd; padding: 4px 8px; border-radius: 6px; font-weight: bold;">
-                        💰 ${Number(cmd.montantTotal || 0).toFixed(2)} €
-                    </span>
-                    <span style="background: #f1f3f5; color: #495057; padding: 4px 8px; border-radius: 6px; font-weight: bold;">
-                        📦 ${cmd.articles.length} article(s)
-                    </span>
-                </div>
-                <button
-                onclick="ouvrirDetailCommandeRCLP('${cmd.id}')"
-                style="width: 100%; background: #0d6efd; color: white; border: none; padding: 10px; font-weight: bold; border-radius: 6px; cursor: pointer;">
-                    👁️ Ouvrir la commande
-                </button>
-            </div>
-            `;
+        commande.articles.push({
+            code: code,
+            article: articleTrouve.article,
+            codeFournisseur: articleTrouve.codeFournisseur || "",
+            cartons: 0,
+            pieces: 1,
+            colisage: colisage,
+            totalPieces: 1,
+            prix: prix,
+            montant: prix,
+            destination: destinationDefautRCLP
         });
     }
-    html += `</div>`;
-    document.getElementById("cards").innerHTML = html;
-}
-function mettreAJourFactureRCLP(id){
-    const commande = commandesRCLP.find(c => c.id === id);
-    if(!commande) return;
-    commande.articles.forEach(article => {
-        article.codeFournisseur = document.getElementById(`codeFournisseur_${id}_${article.code}`)?.value || "";
-        const prixFacture = Number(document.getElementById(`prixReception_${id}_${article.code}`)?.value || 0);
-        const montantFacture = Number(document.getElementById(`montantReception_${id}_${article.code}`)?.value || 0);
-        article.prix = prixFacture;
-        article.montant = montantFacture;
-        
-        const code = String(article.code);
-        if(catalogueArticles[code]){
-            catalogueArticles[code].prix = Number(prixFacture.toFixed(2));
-            catalogueArticles[code].codeFournisseur = article.codeFournisseur;
-        }
-    });
-    commande.montantTotal = commande.articles.reduce((total, a) => total + Number(a.montant || 0), 0);
-    commande.dateFacture = new Date().toLocaleString();
-    save();
+
+    commande.montantTotal = commande.articles.reduce((t, a) => t + Number(a.montant || 0), 0);
     localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-    alert("✅ Facture enregistrée");
-    ouvrirDetailCommandeRCLP(id);
-}
-
-function supprimerCommandeRCLP(id){
-    if(!confirm("Supprimer cette commande ?")) return;
-    commandesRCLP = commandesRCLP.filter(c => c.id !== id);
-    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-    alert("Commande supprimée ✅");
-    listeCommandesRCLP();
-}
-
-function supprimerCommandeReceptionneeRCLP(id){
-    const commande = commandesRCLP.find(c => c.id === id);
-    if(!commande) return;
-    if(!confirm("La réception va être annulée et les stocks seront retirés. Continuer ?")) return;
-
-    commande.articles.forEach(article => {
-        const destination = article.destination;
-        const code = String(article.code);
-        if(stockParCave[destination] && stockParCave[destination][code] !== undefined){
-            stockParCave[destination][code] = Number(stockParCave[destination][code] || 0) - Number(article.totalPieces || 0);
-            if(stockParCave[destination][code] <= 0){
-                delete stockParCave[destination][code];
-            }
-        }
-    });
-    commandesRCLP = commandesRCLP.filter(c => c.id !== id);
-    save();
-    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-    alert("Réception annulée ✅");
-    listeCommandesReceptionneesRCLP();
-}
-
-function majFactureRecueRCLP(id){
-    const commande = commandesRCLP.find(c => c.id === id);
-    if(!commande) return;
-    const caseFacture = document.getElementById(`factureRecueRCLP_${id}`);
-    commande.factureRecue = caseFacture?.checked || false;
-    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
-}
-
-function filtrerReceptionRCLP(){
-    const recherche = document.getElementById("rechercheReceptionRCLP").value.toLowerCase();
-    document.querySelectorAll(".commandeReceptionRCLP").forEach(carte => {
-        const fournisseur = (carte.dataset.fournisseur || "").toLowerCase();
-        const articles = (carte.dataset.articles || "").toLowerCase();
-        const visible = fournisseur.includes(recherche) || articles.includes(recherche);
-        carte.style.display = visible ? "" : "none";
-    });
+    ouvrirDetailCommandeRCLP(commandeId);
 }
