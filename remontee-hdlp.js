@@ -6,6 +6,24 @@ let hdlpData = JSON.parse(localStorage.getItem("caveData")) || {
     alcool: []
 };
 
+function comparerCodesNumeriques(codeA, codeB){
+    const aStr = String(codeA ?? "").trim();
+    const bStr = String(codeB ?? "").trim();
+    const numA = Number(aStr);
+    const numB = Number(bStr);
+
+    const estNumA = aStr !== "" && !Number.isNaN(numA) && Number.isFinite(numA);
+    const estNumB = bStr !== "" && !Number.isNaN(numB) && Number.isFinite(numB);
+
+    if(estNumA && estNumB){
+        if(numA !== numB) return numA - numB;
+        return aStr.localeCompare(bStr, "fr", { numeric: true });
+    }
+    if(estNumA) return -1;
+    if(estNumB) return 1;
+    return aStr.localeCompare(bStr, "fr", { numeric: true, sensitivity: "base" });
+}
+
 function ouvrirRemonteeHDLP(){
     renderRemonteeHDLP();
 }
@@ -123,6 +141,7 @@ function renderRemonteeHDLP(){
 
     renderContenuHDLP();
 }
+
 function ouvrirAjoutArticleHDLP(){
     document.getElementById("popupAjoutHDLP").style.display = "block";
     afficherArticlesAjoutHDLP();
@@ -137,23 +156,26 @@ function afficherArticlesAjoutHDLP(){
     let html = "";
     const dejaVus = new Set();
 
-    // On pioche directement dans catalogueArticles
-    Object.values(catalogueArticles).forEach(article => {
-        const code = String(article.code);
-        if(dejaVus.has(code)) return;
-        dejaVus.add(code);
+    const articlesTries = Object.values(catalogueArticles)
+        .filter(article => {
+            const code = String(article.code);
+            if(dejaVus.has(code)) return false;
+            dejaVus.add(code);
 
-        if(
-            recherche &&
-            !String(article.article || "").toLowerCase().includes(recherche) &&
-            !code.includes(recherche)
-        ){
-            return;
-        }
+            if(
+                recherche &&
+                !String(article.article || "").toLowerCase().includes(recherche) &&
+                !code.includes(recherche)
+            ){
+                return false;
+            }
 
-        const existe = hdlpData[hdlpTab].some(a => String(a.code) === code);
-        if(existe) return;
+            const existe = hdlpData[hdlpTab].some(a => String(a.code) === code);
+            return !existe;
+        })
+        .sort((a, b) => comparerCodesNumeriques(a.code, b.code));
 
+    articlesTries.forEach(article => {
         html += `
         <div class="card">
             <b>${article.article}</b>
@@ -187,6 +209,8 @@ function ajouterArticleDepuisStockHDLP(code){
         remontee: 0,
         redescente: 0
     });
+
+    hdlpData[hdlpTab].sort((a, b) => comparerCodesNumeriques(a.code, b.code));
 
     localStorage.setItem("caveData", JSON.stringify(hdlpData));
     fermerAjoutArticleHDLP();
@@ -224,6 +248,7 @@ function changerOngletHDLP(tab){
     hdlpTab = tab;
     renderRemonteeHDLP();
 }
+
 function renderResumeHDLP(){
     let html = `
     <div style="margin-bottom: 20px;">
@@ -236,7 +261,7 @@ function renderResumeHDLP(){
         ...(hdlpData.devant || []),
         ...(hdlpData.champagne || []),
         ...(hdlpData.alcool || [])
-    ];
+    ].sort((a, b) => comparerCodesNumeriques(a.code, b.code));
 
     let totalArticles = 0;
     let totalQuantites = 0;
@@ -252,7 +277,7 @@ function renderResumeHDLP(){
         totalArticles++;
         totalQuantites += remontee + redescente;
 
-       html += `
+        html += `
         <div class="card card-resume" id="resume_${article.id}" onclick="surlignerArticleResume('${article.id}')" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 15px; margin-bottom: 15px; background: #fff; transition: background 0.2s; cursor: pointer;">
             <!-- En-tête -->
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
@@ -332,6 +357,7 @@ function renderResumeHDLP(){
 
     document.getElementById("contenuHDLP").innerHTML = html;
 }
+
 function retirerArticleResumeHDLP(id){
     ["devant","champagne","alcool"].forEach(onglet => {
         const article = hdlpData[onglet].find(a => a.id === id);
@@ -369,7 +395,6 @@ function validerRemonteeResumeHDLP(){
             const cave = document.getElementById("cave_" + article.id).value;
             const code = String(article.code);
 
-            // Mise à jour du stock dans la bonne cave via notre fonction d'ajustement ou directement
             if(!stockParCave[cave]) stockParCave[cave] = {};
             const stockActuel = Number(stockParCave[cave][code] || 0);
             const nouveauStock = stockActuel - remontee + redescente;
@@ -450,7 +475,7 @@ function validerRemonteeResumeHDLP(){
     });
 
     localStorage.setItem("remonteesEffectuees", JSON.stringify(remontees.slice(0, 100)));
-    save(); // Sauvegarde stockParCave et catalogueArticles
+    save();
     localStorage.setItem("caveData", JSON.stringify(hdlpData));
     localStorage.setItem("mouvements", JSON.stringify(historiqueGlobal));
 
@@ -465,7 +490,7 @@ function renderContenuHDLP(){
     }
 
     const recherche = document.getElementById("rechercheHDLP")?.value?.toLowerCase() || "";
-    const liste = hdlpData[hdlpTab] || [];
+    const liste = [...(hdlpData[hdlpTab] || [])].sort((a, b) => comparerCodesNumeriques(a.code, b.code));
     let html = "";
 
     liste
@@ -584,6 +609,5 @@ function surlignerArticleResume(id){
     const carte = document.getElementById("resume_" + id);
     if(!carte) return;
     
-    // Bascule la classe de sélection pour accumuler les surbrillances
     carte.classList.toggle("article-selectionne");
 }
