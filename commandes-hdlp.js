@@ -284,7 +284,7 @@ function chargerArticlesCommandeHDLP(){
                     💶 Prix pièce : ${prixActuel.toFixed(2)} €
                 </span>
                 <span style="background: #e2f0d9; color: #2b542c; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
-                    📦 Prix paquet (${colisage}) :${prixPaquetActuel.toFixed(2)} €
+                    📦 Prix paquet (${colisage}) : ${prixPaquetActuel.toFixed(2)} €
                 </span>
                 <span style="background: #fff3cd; color: #856404; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
                     📦 Colisage : ${colisage}
@@ -330,7 +330,7 @@ function chargerArticlesCommandeHDLP(){
                         }
                     "
                     value="${cartonsVal ? cartonsVal : ''}"
-                    oninput="calculCommandeHDLP('${code}',${colisage})">
+                    oninput="calculCommandeHDLP('${code}', ${colisage})">
                 </div>
                 <div>
                     <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">🍾 Pièces</label>
@@ -341,11 +341,11 @@ function chargerArticlesCommandeHDLP(){
                     onkeydown="
                         if(event.key==='Enter'){
                             event.preventDefault();
-                            validerArticleCommandeHDLP('${code}', '${nomEscaped}',${colisage});
+                            validerArticleCommandeHDLP('${code}', '${nomEscaped}', ${colisage});
                         }
                     "
                     value="${piecesVal ? piecesVal : ''}"
-                    oninput="calculCommandeHDLP('${code}',${colisage})">
+                    oninput="calculCommandeHDLP('${code}', ${colisage})">
                 </div>
             </div>
 
@@ -359,7 +359,7 @@ function chargerArticlesCommandeHDLP(){
                     id="prixPiece_${code}"
                     style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: right;"
                     value="${prixActuel.toFixed(2)}"
-                    oninput="majPrixDepuisPieceHDLP('${code}',${colisage})">
+                    oninput="majPrixDepuisPieceHDLP('${code}', ${colisage})">
                 </div>
                 <div>
                     <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">📦 Prix paquet (€)</label>
@@ -370,7 +370,7 @@ function chargerArticlesCommandeHDLP(){
                     id="prixPaquet_${code}"
                     style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: right;"
                     value="${prixPaquetActuel.toFixed(2)}"
-                    oninput="majPrixDepuisPaquetHDLP('${code}',${colisage})">
+                    oninput="majPrixDepuisPaquetHDLP('${code}', ${colisage})">
                 </div>
             </div>
 
@@ -378,7 +378,7 @@ function chargerArticlesCommandeHDLP(){
                 ${totalPcs} pièce(s) - ${sousTotal} €
             </div>
             <button
-            onclick="validerArticleCommandeHDLP('${code}', '${nomEscaped}',${colisage})"
+            onclick="validerArticleCommandeHDLP('${code}', '${nomEscaped}', ${colisage})"
             style="width: 100%; background: #198754; color: white; border: none; padding: 11px; font-weight: bold; font-size: 15px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
                 ✅ OK
             </button>
@@ -554,7 +554,8 @@ function ouvrirDetailCommandeHDLP(id){
         </div>
         <h2 style="margin-top: 0; color: #333; font-size: 20px;">🚚 ${commande.fournisseur}</h2>
         <div style="font-size: 14px; color: #666; margin-bottom: 15px;">
-            📅 ${commande.date}${commande.dateReception ? `<br>🚚 Réception : ${commande.dateReception}` : ""}
+            📅 ${commande.date}
+            ${commande.dateReception ? `<br>🚚 Réception : ${commande.dateReception}` : ""}
             ${commande.dateFacture ? `<br>🧾 Facture : ${commande.dateFacture}` : ""}
             <br>📌 Statut : <b>${commande.statut}</b>
         </div>
@@ -614,7 +615,7 @@ function ouvrirDetailCommandeHDLP(id){
                         type="number"
                         id="cartons_${commande.id}_${article.code}"
                         value="${article.cartons}"
-                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${article.code}',${article.colisage})"
+                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${article.code}', ${article.colisage})"
                         style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: center;">
                     </div>
                     <div>
@@ -623,4 +624,71 @@ function ouvrirDetailCommandeHDLP(id){
                         type="number"
                         id="pieces_${commande.id}_${article.code}"
                         value="${article.pieces}"
-                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${
+                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${article.code}', ${article.colisage})"
+                        style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: center;">
+                    </div>
+                </div>
+                <div style="background: #f8f9fa; padding: 8px 12px; border-radius: 6px; font-size: 14px;">
+                    Total : <span id="totalDetail_${article.code}" style="font-weight: bold;">${article.totalPieces}</span> pièce(s)
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div>
+                        <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">Prix réception (€)</label>
+                        <input
+                        type="number"
+                        step="0.01"
+                        id="prixReception_${commande.id}_${article.code}"
+                        value="${article.prix}"
+                        oninput="majMontantReceptionHDLP('${commande.id}', '${article.code}')"
+                        style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box;">
+                    </div>
+                    <div>
+                        <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">Montant total (€)</label>
+                        <input
+                        type="number"
+                        step="0.01"
+                        id="montantReception_${commande.id}_${article.code}"
+                        value="${Number(article.montant || 0).toFixed(2)}"
+                        oninput="majPrixReceptionHDLP('${commande.id}', '${article.code}', ${article.totalPieces})"
+                        style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box;">
+                    </div>
+                </div>
+            </div>
+            <br>
+            <button
+            style="width: 100%; background: #dc3545; color: white; border: none; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer;"
+            onclick="supprimerLigneCommandeHDLP('${commande.id}', '${article.code}')">
+                🗑️ Supprimer la ligne
+            </button>
+        </div>
+        `;
+    });
+    html += `
+    <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; background: #fff;">
+        <div style="font-size: 16px; margin-bottom: 15px;">
+            Total commande : <b style="color: #198754;">${Number(commande.montantTotal || 0).toFixed(2)} €</b>
+        </div>
+        <button
+        style="width: 100%; background: #0d6efd; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;"
+        onclick="ajouterProduitCommandeHDLP('${commande.id}')">
+            ➕ Ajouter un produit
+        </button>
+    </div>
+    `;
+    if(commande.statut === "EN ATTENTE"){
+        html += `
+        <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; background: #fff; display: flex; flex-direction: column; gap: 10px;">
+            <button onclick="sauvegarderCommandeHDLP('${commande.id}')" style="width: 100%; background: #6c757d; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;">
+                💾 Sauvegarder
+            </button>
+            <button style="width: 100%; background: #28a745; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="receptionnerCommandeHDLP('${commande.id}')">
+                ✅ Réceptionner
+            </button>
+            <button style="width: 100%; background: #dc3545; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="supprimerCommandeHDLP('${commande.id}')">
+                🗑️ Supprimer la commande
+            </button>
+        </div>
+        `;
+    }
+    document.getElementById("cards").innerHTML = html;
+}
