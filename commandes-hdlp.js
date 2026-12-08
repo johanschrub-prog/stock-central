@@ -220,7 +220,7 @@ function chargerArticlesCommandeHDLP(){
 
     Object.keys(catArticles).forEach(code => {
         const article = catArticles[code];
-        
+
         if(fournisseur !== "" && String(article.fournisseur || "") !== fournisseur){
             return;
         }
@@ -231,14 +231,25 @@ function chargerArticlesCommandeHDLP(){
         if(recherche !== "" && !match){
             return;
         }
+
         const caveMemo = (typeof memoCaves !== 'undefined' ? memoCaves[code] : null) || destinationDefautHDLP;
         const dejaAjoute = Boolean(commandeHDLPArticles[code]);
-        const cartonsVal = commandeHDLPCourante[code]?.cartons || 0;
-        const piecesVal = commandeHDLPCourante[code]?.pieces || 0;
-        const colisage = article.colisage || 1;
-        const prix = article.prix || 0;
+        const courant = commandeHDLPCourante[code] || {};
+        const cartonsVal = courant.cartons ?? 0;
+        const piecesVal = courant.pieces ?? 0;
+        const colisage = Number(article.colisage) || 1;
+
+        // Priorité : prix déjà validé dans la commande > prix saisi en cours > prix catalogue
+        const prixCatalogue = Number(article.prix) || 0;
+        const prixActuel = courant.prixModifie
+            ? Number(courant.prix || 0)
+            : (dejaAjoute ? Number(commandeHDLPArticles[code].prix || prixCatalogue) : prixCatalogue);
+
+        const prixPaquetActuel = prixActuel * colisage;
         const totalPcs = (cartonsVal * colisage) + piecesVal;
-        const sousTotal = (totalPcs * prix).toFixed(2);
+        const sousTotal = (totalPcs * prixActuel).toFixed(2);
+        const nomEscaped = String(article.article || "").replace(/'/g, "\\'");
+
         html += `
         <div
         id="article_${code}"
@@ -268,9 +279,12 @@ function chargerArticlesCommandeHDLP(){
                     🏢 ${article.fournisseur || "-"}
                 </span>
             </div>
-            <div style="display: flex; gap: 10px; margin-bottom: 12px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
                 <span style="background: #e2f0d9; color: #2b542c; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
-                    💶 Prix pièce : ${Number(prix).toFixed(2)} €
+                    💶 Prix pièce : ${prixActuel.toFixed(2)} €
+                </span>
+                <span style="background: #e2f0d9; color: #2b542c; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
+                    📦 Prix paquet (${colisage}) :${prixPaquetActuel.toFixed(2)} €
                 </span>
                 <span style="background: #fff3cd; color: #856404; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
                     📦 Colisage : ${colisage}
@@ -281,7 +295,7 @@ function chargerArticlesCommandeHDLP(){
                 <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">
                     📍 Stock destination
                 </label>
-              <select
+                <select
                 id="destination_${code}"
                 style="width: 100%; padding: 9px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; background: #fff; box-sizing: border-box;"
                 onchange="
@@ -301,9 +315,10 @@ function chargerArticlesCommandeHDLP(){
                     <option ${caveMemo==="HDLP SEMINAIRE" ? "selected" : ""}>HDLP SEMINAIRE</option>
                 </select>
             </div>
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
                 <div>
-                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">📦 Cartons</label>
+                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">📦 Cartons / Paquets</label>
                     <input
                     type="number"
                     id="cartons_${code}"
@@ -315,7 +330,7 @@ function chargerArticlesCommandeHDLP(){
                         }
                     "
                     value="${cartonsVal ? cartonsVal : ''}"
-                    oninput="calculCommandeHDLP('${code}', ${colisage}, ${prix})">
+                    oninput="calculCommandeHDLP('${code}',${colisage})">
                 </div>
                 <div>
                     <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">🍾 Pièces</label>
@@ -326,31 +341,44 @@ function chargerArticlesCommandeHDLP(){
                     onkeydown="
                         if(event.key==='Enter'){
                             event.preventDefault();
-                            validerArticleCommandeHDLP(
-                                '${code}',
-                                '${article.article.replace(/'/g, "\\'")}',
-                                ${colisage},
-                                ${prix}
-                            );
+                            validerArticleCommandeHDLP('${code}', '${nomEscaped}',${colisage});
                         }
                     "
                     value="${piecesVal ? piecesVal : ''}"
-                    oninput="calculCommandeHDLP('${code}', ${colisage}, ${prix})">
+                    oninput="calculCommandeHDLP('${code}',${colisage})">
                 </div>
             </div>
-         
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">💶 Prix pièce (€)</label>
+                    <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="prixPiece_${code}"
+                    style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: right;"
+                    value="${prixActuel.toFixed(2)}"
+                    oninput="majPrixDepuisPieceHDLP('${code}',${colisage})">
+                </div>
+                <div>
+                    <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">📦 Prix paquet (€)</label>
+                    <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="prixPaquet_${code}"
+                    style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: right;"
+                    value="${prixPaquetActuel.toFixed(2)}"
+                    oninput="majPrixDepuisPaquetHDLP('${code}',${colisage})">
+                </div>
+            </div>
+
             <div id="total_${code}" style="background: #f8f9fa; padding: 8px 12px; border-radius: 6px; text-align: right; font-weight: bold; color: #333; font-size: 14px; margin-bottom: 12px;">
                 ${totalPcs} pièce(s) - ${sousTotal} €
             </div>
             <button
-            onclick="
-                validerArticleCommandeHDLP(
-                    '${code}',
-                    '${article.article.replace(/'/g, "\\'")}',
-                    ${colisage},
-                    ${prix}
-                )
-            "
+            onclick="validerArticleCommandeHDLP('${code}', '${nomEscaped}',${colisage})"
             style="width: 100%; background: #198754; color: white; border: none; padding: 11px; font-weight: bold; font-size: 15px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
                 ✅ OK
             </button>
@@ -360,32 +388,77 @@ function chargerArticlesCommandeHDLP(){
     document.getElementById("contenuCommandeHDLP").innerHTML = html;
 }
 
-function calculCommandeHDLP(code, colisage, prix){
+function majPrixDepuisPieceHDLP(code, colisage){
+    const col = Number(colisage) || 1;
+    const prixPiece = Math.max(0, Number(document.getElementById("prixPiece_" + code)?.value || 0));
+    const prixPaquet = prixPiece * col;
+
+    const champPaquet = document.getElementById("prixPaquet_" + code);
+    if(champPaquet && document.activeElement !== champPaquet){
+        champPaquet.value = prixPaquet.toFixed(2);
+    }
+
+    commandeHDLPCourante[code] = {
+        ...(commandeHDLPCourante[code] || {}),
+        prix: prixPiece,
+        prixModifie: true
+    };
+    calculCommandeHDLP(code, col);
+}
+
+function majPrixDepuisPaquetHDLP(code, colisage){
+    const col = Number(colisage) || 1;
+    const prixPaquet = Math.max(0, Number(document.getElementById("prixPaquet_" + code)?.value || 0));
+    const prixPiece = prixPaquet / col;
+
+    const champPiece = document.getElementById("prixPiece_" + code);
+    if(champPiece && document.activeElement !== champPiece){
+        champPiece.value = prixPiece.toFixed(2);
+    }
+
+    commandeHDLPCourante[code] = {
+        ...(commandeHDLPCourante[code] || {}),
+        prix: prixPiece,
+        prixModifie: true
+    };
+    calculCommandeHDLP(code, col);
+}
+
+function calculCommandeHDLP(code, colisage){
+    const col = Number(colisage) || 1;
     const cartons = Number(document.getElementById("cartons_" + code)?.value || 0);
     const pieces = Number(document.getElementById("pieces_" + code)?.value || 0);
-    
+    const prix = Math.max(0, Number(document.getElementById("prixPiece_" + code)?.value || 0));
+
     commandeHDLPCourante[code] = {
+        ...(commandeHDLPCourante[code] || {}),
         cartons: cartons,
-        pieces: pieces
+        pieces: pieces,
+        prix: prix,
+        prixModifie: true
     };
-    
-    const totalPieces = (cartons * colisage) + pieces;
+
+    const totalPieces = (cartons * col) + pieces;
     const montant = totalPieces * prix;
     const zone = document.getElementById("total_" + code);
-    
+
     if(zone){
         zone.innerHTML = totalPieces + " pièce(s) - " + montant.toFixed(2) + " €";
     }
 }
 
-function validerArticleCommandeHDLP(code, articleNom, colisage, prix){
+function validerArticleCommandeHDLP(code, articleNom, colisage){
+    const col = Number(colisage) || 1;
     const cartons = Number(document.getElementById("cartons_" + code)?.value || 0);
     const pieces = Number(document.getElementById("pieces_" + code)?.value || 0);
+    const prix = Math.max(0, Number(document.getElementById("prixPiece_" + code)?.value || 0));
     const destination = document.getElementById("destination_" + code)?.value || "";
+
     destinationDefautHDLP = destination;
     localStorage.setItem("destinationDefautHDLP", destination);
-    
+
     if(typeof memoCaves !== 'undefined') memoCaves[code] = destination;
+
     if(cartons <= 0 && pieces <= 0){
         delete commandeHDLPArticles[code];
         delete commandeHDLPCourante[code];
@@ -395,35 +468,48 @@ function validerArticleCommandeHDLP(code, articleNom, colisage, prix){
         alert("Aucune quantité saisie");
         return;
     }
-    const totalPieces = (cartons * colisage) + pieces;
+
+    const totalPieces = (cartons * col) + pieces;
     const montant = totalPieces * prix;
+
     commandeHDLPArticles[code] = {
         code: code,
         article: articleNom,
         codeFournisseur: (typeof catalogueArticles !== 'undefined' && catalogueArticles[code]?.codeFournisseur) || "",
         cartons: cartons,
         pieces: pieces,
-        colisage: colisage,
+        colisage: col,
         totalPieces: totalPieces,
         prix: prix,
         montant: montant,
         destination: destination
     };
+
+    commandeHDLPCourante[code] = {
+        cartons: cartons,
+        pieces: pieces,
+        prix: prix,
+        prixModifie: true
+    };
+
     const totalCommande = Object.values(commandeHDLPArticles).reduce((total, a) => total + Number(a.montant || 0), 0);
     const zoneTotal = document.getElementById("totalCommandeHDLP");
     if(zoneTotal){
         zoneTotal.innerHTML = totalCommande.toFixed(2) + " €";
     }
+
     const carte = document.getElementById("article_" + code);
     if(carte){
         carte.style.background = "#f4fbf7";
         carte.style.border = "2px solid #198754";
     }
+
     const champCode = document.getElementById("codeCommandeHDLP");
     if(champCode){
         champCode.focus();
         champCode.select();
     }
+
     alert(articleNom + " ajouté à la commande ✅");
 }
 
@@ -468,8 +554,7 @@ function ouvrirDetailCommandeHDLP(id){
         </div>
         <h2 style="margin-top: 0; color: #333; font-size: 20px;">🚚 ${commande.fournisseur}</h2>
         <div style="font-size: 14px; color: #666; margin-bottom: 15px;">
-            📅 ${commande.date}
-            ${commande.dateReception ? `<br>🚚 Réception : ${commande.dateReception}` : ""}
+            📅 ${commande.date}${commande.dateReception ? `<br>🚚 Réception : ${commande.dateReception}` : ""}
             ${commande.dateFacture ? `<br>🧾 Facture : ${commande.dateFacture}` : ""}
             <br>📌 Statut : <b>${commande.statut}</b>
         </div>
@@ -529,7 +614,7 @@ function ouvrirDetailCommandeHDLP(id){
                         type="number"
                         id="cartons_${commande.id}_${article.code}"
                         value="${article.cartons}"
-                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${article.code}', ${article.colisage})"
+                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${article.code}',${article.colisage})"
                         style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: center;">
                     </div>
                     <div>
@@ -538,455 +623,4 @@ function ouvrirDetailCommandeHDLP(id){
                         type="number"
                         id="pieces_${commande.id}_${article.code}"
                         value="${article.pieces}"
-                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${article.code}', ${article.colisage})"
-                        style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; text-align: center;">
-                    </div>
-                </div>
-                <div style="background: #f8f9fa; padding: 8px 12px; border-radius: 6px; font-size: 14px;">
-                    Total : <span id="totalDetail_${article.code}" style="font-weight: bold;">${article.totalPieces}</span> pièce(s)
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                    <div>
-                        <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">Prix réception (€)</label>
-                        <input
-                        type="number"
-                        step="0.01"
-                        id="prixReception_${commande.id}_${article.code}"
-                        value="${article.prix}"
-                        oninput="majMontantReceptionHDLP('${commande.id}', '${article.code}')"
-                        style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="font-size: 13px; font-weight: 600; color: #495057; display: block; margin-bottom: 4px;">Montant total (€)</label>
-                        <input
-                        type="number"
-                        step="0.01"
-                        id="montantReception_${commande.id}_${article.code}"
-                        value="${Number(article.montant || 0).toFixed(2)}"
-                        oninput="majPrixReceptionHDLP('${commande.id}', '${article.code}', ${article.totalPieces})"
-                        style="width: 100%; padding: 8px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box;">
-                    </div>
-                </div>
-            </div>
-            <br>
-            <button
-            style="width: 100%; background: #dc3545; color: white; border: none; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer;"
-            onclick="supprimerLigneCommandeHDLP('${commande.id}', '${article.code}')">
-                🗑️ Supprimer la ligne
-            </button>
-        </div>
-        `;
-    });
-    html += `
-    <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; background: #fff;">
-        <div style="font-size: 16px; margin-bottom: 15px;">
-            Total commande : <b style="color: #198754;">${Number(commande.montantTotal || 0).toFixed(2)} €</b>
-        </div>
-        <button
-        style="width: 100%; background: #0d6efd; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;"
-        onclick="ajouterProduitCommandeHDLP('${commande.id}')">
-            ➕ Ajouter un produit
-        </button>
-    </div>
-    `;
-    if(commande.statut === "EN ATTENTE"){
-        html += `
-        <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; background: #fff; display: flex; flex-direction: column; gap: 10px;">
-            <button onclick="sauvegarderCommandeHDLP('${commande.id}')" style="width: 100%; background: #6c757d; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;">
-                💾 Sauvegarder
-            </button>
-            <button style="width: 100%; background: #28a745; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="receptionnerCommandeHDLP('${commande.id}')">
-                ✅ Réceptionner
-            </button>
-            <button style="width: 100%; background: #dc3545; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="supprimerCommandeHDLP('${commande.id}')">
-                🗑️ Supprimer la commande
-            </button>
-        </div>
-        `;
-    } else {
-        html += `
-        <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; background: #fff; display: flex; flex-direction: column; gap: 10px;">
-            <button style="width: 100%; background: #ffc107; color: black; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="mettreAJourFactureHDLP('${commande.id}')">
-                💰 Mettre à jour avec la facture
-            </button>
-            <button style="width: 100%; background: #dc3545; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="supprimerCommandeReceptionneeHDLP('${commande.id}')">
-                ↩️ Annuler la réception
-            </button>
-            <button onclick="sauvegarderCommandeHDLP('${commande.id}')" style="width: 100%; background: #6c757d; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;">
-                💾 Sauvegarder les modifications
-            </button>
-        </div>
-        `;
-    }
-    document.getElementById("cards").innerHTML = html;
-}
-
-function ajouterProduitCommandeHDLP(commandeId){
-    const commande = commandesHDLP.find(c => c.id === commandeId);
-    if(!commande) return;
-    const recherche = prompt("Code ou nom de l'article");
-    if(!recherche) return;
-    
-    let catArticles = typeof catalogueArticles !== 'undefined' ? catalogueArticles : {};
-    const articleTrouveEntry = Object.entries(catArticles).find(([code, a]) =>
-        String(a.article || "").toLowerCase().includes(recherche.toLowerCase()) ||
-        String(code).toLowerCase().includes(recherche.toLowerCase()) ||
-        String(a.codeFournisseur || "").toLowerCase().includes(recherche.toLowerCase())
-    );
-    if(!articleTrouveEntry){
-        alert("Article introuvable");
-        return;
-    }
-    const codeTrouve = articleTrouveEntry[0];
-    const articleTrouve = articleTrouveEntry[1];
-    const existe = commande.articles.find(a => String(a.code) === String(codeTrouve));
-    if(existe){
-        alert("Cet article est déjà présent");
-        return;
-    }
-    commande.articles.push({
-        code: codeTrouve,
-        article: articleTrouve.article,
-        codeFournisseur: articleTrouve.codeFournisseur || "",
-        cartons: 0,
-        pieces: 0,
-        colisage: Number(articleTrouve.colisage || 1),
-        totalPieces: 0,
-        prix: Number(articleTrouve.prix || 0),
-        montant: 0,
-        destination: (typeof memoCaves !== 'undefined' ? memoCaves[codeTrouve] : null) || "HDLP BAR"
-    });
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-    ouvrirDetailCommandeHDLP(commandeId);
-    alert("Article ajouté ✅");
-}
-
-function sauvegarderCommandeHDLP(id){
-    const commande = commandesHDLP.find(c => c.id === id);
-    if(!commande) return;
-    commande.articles.forEach(article => {
-        article.cartons = Number(document.getElementById(`cartons_${id}_${article.code}`)?.value || 0);
-        article.pieces = Number(document.getElementById(`pieces_${id}_${article.code}`)?.value || 0);
-        article.destination = document.getElementById(`destination_${id}_${article.code}`)?.value || "";
-        if(typeof memoCaves !== 'undefined') memoCaves[article.code] = article.destination;
-        article.codeFournisseur = document.getElementById(`codeFournisseur_${id}_${article.code}`)?.value || "";
-        
-        if(typeof catalogueArticles !== 'undefined' && catalogueArticles[article.code]){
-            catalogueArticles[article.code].codeFournisseur = article.codeFournisseur;
-        }
-        article.prix = Number(document.getElementById(`prixReception_${id}_${article.code}`)?.value || 0);
-        article.totalPieces = (article.cartons * Number(article.colisage || 1)) + article.pieces;
-        article.montant = article.totalPieces * article.prix;
-    });
-    commande.montantTotal = commande.articles.reduce((total, a) => total + Number(a.montant || 0), 0);
-    if(typeof save === 'function') save();
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-    alert("Commande mise à jour ✅");
-    ouvrirDetailCommandeHDLP(id);
-}
-
-function recalculerDetailCommandeHDLP(id, code, colisage){
-    const cartons = Number(document.getElementById(`cartons_${id}_${code}`)?.value || 0);
-    const pieces = Number(document.getElementById(`pieces_${id}_${code}`)?.value || 0);
-    const totalPieces = (cartons * colisage) + pieces;
-    const zone = document.getElementById(`totalDetail_${code}`);
-    if(zone){
-        zone.innerHTML = totalPieces;
-    }
-}
-
-function receptionnerCommandeHDLP(id){
-    const commande = commandesHDLP.find(c => c.id === id);
-    if(!commande) return;
-    if(commande.statut === "RECEPTIONNEE") return;
-    if(!confirm("Confirmer la réception de la commande ?")) return;
-    const historiqueGlobal = JSON.parse(localStorage.getItem("mouvements")) || [];
-    commande.articles.forEach(article => {
-        article.prix = Number(document.getElementById(`prixReception_${id}_${article.code}`)?.value || article.prix || 0);
-        const montantReception = Number(document.getElementById(`montantReception_${id}_${article.code}`)?.value || article.montant || 0);
-        const prixReception = article.totalPieces > 0 ? montantReception / article.totalPieces : 0;
-        article.prix = prixReception;
-        
-        const destination = article.destination;
-        const code = String(article.code);
-        if(typeof memoCaves !== 'undefined') memoCaves[code] = destination;
-        
-        if(typeof stockParCave !== 'undefined') {
-            if(!stockParCave[destination]) stockParCave[destination] = {};
-            const stockActuel = Number(stockParCave[destination][code] || 0);
-            stockParCave[destination][code] = stockActuel + Number(article.totalPieces || 0);
-        }
-        
-        if(typeof catalogueArticles !== 'undefined' && catalogueArticles[code]){
-            catalogueArticles[code].prix = Number(prixReception.toFixed(2));
-            catalogueArticles[code].codeFournisseur = article.codeFournisseur || "";
-        }
-        
-        historiqueGlobal.push({
-            date: new Date().toISOString(),
-            code: code,
-            article: article.article,
-            cave: destination,
-            type: "ENTREE",
-            quantite: Number(article.totalPieces || 0),
-            origine: "COMMANDE HDLP",
-            fournisseur: commande.fournisseur || ""
-        });
-    });
-    commande.statut = "RECEPTIONNEE";
-    commande.dateReception = new Date().toLocaleString();
-    commande.dateReceptionISO = new Date().toISOString().split("T")[0];
-    commande.factureRecue = false;
-    if(typeof save === 'function') save();
-    localStorage.setItem("mouvements", JSON.stringify(historiqueGlobal));
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-    alert("✅ Commande réceptionnée");
-    ouvrirDetailCommandeHDLP(id);
-}
-
-function majPrixReceptionHDLP(commandeId, code, totalPieces){
-    const montant = Number(document.getElementById(`montantReception_${commandeId}_${code}`)?.value || 0);
-    if(totalPieces <= 0) return;
-    const nouveauPrix = montant / totalPieces;
-    const champPrix = document.getElementById(`prixReception_${commandeId}_${code}`);
-    if(champPrix){
-        champPrix.value = nouveauPrix.toFixed(4);
-    }
-}
-
-function majMontantReceptionHDLP(commandeId, code){
-    const commande = commandesHDLP.find(c => c.id === commandeId);
-    if(!commande) return;
-    const article = commande.articles.find(a => String(a.code) === String(code));
-    if(!article) return;
-    const prix = Number(document.getElementById(`prixReception_${commandeId}_${code}`)?.value || 0);
-    const montant = prix * Number(article.totalPieces || 0);
-    const champMontant = document.getElementById(`montantReception_${commandeId}_${code}`);
-    if(champMontant){
-        champMontant.value = montant.toFixed(2);
-    }
-}
-
-function supprimerLigneCommandeHDLP(commandeId, code){
-    const commande = commandesHDLP.find(c => c.id === commandeId);
-    if(!commande) return;
-    commande.articles = commande.articles.filter(a => String(a.code) !== String(code));
-    commande.montantTotal = commande.articles.reduce((total, a) => total + Number(a.montant || 0), 0);
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-    ouvrirDetailCommandeHDLP(commandeId);
-}
-
-function listeCommandesReceptionneesHDLP(){
-    const champRecherche = document.getElementById("rechercheReceptionHDLP");
-    if(champRecherche){ filtreRechercheReceptionHDLP = champRecherche.value.toLowerCase(); }
-    const recherche = filtreRechercheReceptionHDLP;
-    
-    const champDateDebut = document.getElementById("dateDebutReceptionHDLP");
-    if(champDateDebut){ filtreDateDebutReceptionHDLP = champDateDebut.value; }
-    const dateDebut = filtreDateDebutReceptionHDLP;
-    
-    const champDateFin = document.getElementById("dateFinReceptionHDLP");
-    if(champDateFin){ filtreDateFinReceptionHDLP = champDateFin.value; }
-    const dateFin = filtreDateFinReceptionHDLP;
-    
-    const caseFactureRecue = document.getElementById("factureRecueFiltre");
-    if(caseFactureRecue){ filtreFactureReceptionHDLP = caseFactureRecue.checked; }
-    const factureRecueSeulement = filtreFactureReceptionHDLP;
-
-    const caseFactureManquante = document.getElementById("factureManquanteFiltre");
-    const factureManquanteSeulement = caseFactureManquante ? caseFactureManquante.checked : false;
-
-    let html = `
-    <div class="card" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 20px; background: #fff;">
-        <div style="margin-bottom: 15px;">
-            <button onclick="ouvrirCommandeHDLP()" style="padding: 6px 14px; font-weight: bold; border-radius: 6px; cursor: pointer; border: 1px solid #ccc; background: #f8f9fa;">
-                ⬅ Retour
-            </button>
-        </div>
-        <h2 style="margin-top: 0; color: #333; font-size: 20px;">✅ Commandes HDLP réceptionnées</h2>
-        <br>
-        <div style="background: #f8f9fa; padding: 15px; border-radius: 10px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 12px;">
-            <div>
-                <label style="font-size: 13px; font-weight: bold; color: #495057; display: block; margin-bottom: 4px;">🔍 Recherche</label>
-                <input
-                id="rechercheReceptionHDLP"
-                value="${recherche}"
-                placeholder="Fournisseur ou article..."
-                onkeyup="filtrerReceptionHDLP()"
-                style="width: 100%; padding: 9px; font-size: 15px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box;">
-            </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                <div>
-                    <label style="font-size: 13px; font-weight: bold; color: #495057; display: block; margin-bottom: 4px;">📅 Du</label>
-                    <input
-                    type="date"
-                    id="dateDebutReceptionHDLP"
-                    value="${dateDebut}"
-                    onchange="listeCommandesReceptionneesHDLP()"
-                    style="width: 100%; padding: 8px; font-size: 14px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; background: white;">
-                </div>
-                <div>
-                    <label style="font-size: 13px; font-weight: bold; color: #495057; display: block; margin-bottom: 4px;">📅 Au</label>
-                    <input
-                    type="date"
-                    id="dateFinReceptionHDLP"
-                    value="${dateFin}"
-                    onchange="listeCommandesReceptionneesHDLP()"
-                    style="width: 100%; padding: 8px; font-size: 14px; border: 1px solid #ced4da; border-radius: 6px; box-sizing: border-box; background: white;">
-                </div>
-            </div>
-            <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-                <label style="display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; cursor: pointer;">
-                    <input
-                    type="checkbox"
-                    id="factureRecueFiltre"
-                    ${factureRecueSeulement ? "checked" : ""}
-                    onchange="listeCommandesReceptionneesHDLP()"
-                    style="width: 16px; height: 16px; cursor: pointer;">
-                    Facture reçue uniquement
-                </label>
-                <label style="display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; cursor: pointer;">
-                    <input
-                    type="checkbox"
-                    id="factureManquanteFiltre"
-                    ${factureManquanteSeulement ? "checked" : ""}
-                    onchange="listeCommandesReceptionneesHDLP()"
-                    style="width: 16px; height: 16px; cursor: pointer;">
-                    Facture manquante uniquement
-                </label>
-            </div>
-        </div>
-    `;
-    let commandesReceptionnees = commandesHDLP.filter(c => c.statut === "RECEPTIONNEE");
-    commandesReceptionnees = commandesReceptionnees.filter(cmd => {
-        const matchRecherche = recherche === "" || 
-            cmd.fournisseur?.toLowerCase().includes(recherche) || 
-            cmd.articles.some(a => a.article?.toLowerCase().includes(recherche));
-        
-        const dateCommande = cmd.dateReceptionISO || "";
-        const matchDateDebut = dateDebut === "" || dateCommande >= dateDebut;
-        const matchDateFin = dateFin === "" || dateCommande <= dateFin;
-        
-        let matchFacture = true;
-        if (factureRecueSeulement) {
-            matchFacture = cmd.factureRecue === true;
-        } else if (factureManquanteSeulement) {
-            matchFacture = !cmd.factureRecue;
-        }
-
-        return matchRecherche && matchDateDebut && matchDateFin && matchFacture;
-    });
-
-    if(commandesReceptionnees.length === 0){
-        html += `
-        <div style="text-align: center; padding: 30px; color: #666; background: #f8f9fa; border-radius: 8px;">
-            <p style="margin: 0; font-size: 15px;">Aucune commande trouvée.</p>
-        </div>
-        `;
-    } else {
-        commandesReceptionnees.slice().reverse().forEach(cmd => {
-            html += `
-            <div
-            class="card commandeReceptionHDLP"
-            data-fournisseur="${cmd.fournisseur}"
-            data-articles="${cmd.articles.map(a => a.article).join(' ')}"
-            style="border: 1px solid #e9ecef; border-radius: 10px; padding: 15px; margin-bottom: 15px; background: #fcfcfc; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
-                    <div>
-                        <h4 style="margin: 0 0 5px 0; font-size: 16px; color: #333;">🚚 ${cmd.fournisseur}</h4>
-                        <span style="font-size: 12px; color: #666;">📅 ${cmd.dateReception || cmd.date}</span>
-                    </div>
-                    <span style="background: ${cmd.factureRecue ? '#d1e7dd' : '#f8d7da'}; color: ${cmd.factureRecue ? '#0f5132' : '#842029'}; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
-                        ${cmd.factureRecue ? "Facture reçue ✅" : "Facture manquante ❌"}
-                    </span>
-                </div>
-                <div style="display: flex; gap: 15px; margin-bottom: 15px; font-size: 14px;">
-                    <span style="background: #e7f1ff; color: #0d6efd; padding: 4px 8px; border-radius: 6px; font-weight: bold;">
-                        💰 ${Number(cmd.montantTotal || 0).toFixed(2)} €
-                    </span>
-                    <span style="background: #f1f3f5; color: #495057; padding: 4px 8px; border-radius: 6px; font-weight: bold;">
-                        📦 ${cmd.articles.length} article(s)
-                    </span>
-                </div>
-                <button
-                onclick="ouvrirDetailCommandeHDLP('${cmd.id}')"
-                style="width: 100%; background: #0d6efd; color: white; border: none; padding: 10px; font-weight: bold; border-radius: 6px; cursor: pointer;">
-                    👁️ Ouvrir la commande
-                </button>
-            </div>
-            `;
-        });
-    }
-    html += `</div>`;
-    document.getElementById("cards").innerHTML = html;
-}
-function mettreAJourFactureHDLP(id){
-    const commande = commandesHDLP.find(c => c.id === id);
-    if(!commande) return;
-    commande.articles.forEach(article => {
-        article.codeFournisseur = document.getElementById(`codeFournisseur_${id}_${article.code}`)?.value || "";
-        const prixFacture = Number(document.getElementById(`prixReception_${id}_${article.code}`)?.value || 0);
-        const montantFacture = Number(document.getElementById(`montantReception_${id}_${article.code}`)?.value || 0);
-        article.prix = prixFacture;
-        article.montant = montantFacture;
-        
-        const code = String(article.code);
-        if(typeof catalogueArticles !== 'undefined' && catalogueArticles[code]){
-            catalogueArticles[code].prix = Number(prixFacture.toFixed(2));
-            catalogueArticles[code].codeFournisseur = article.codeFournisseur;
-        }
-    });
-    commande.montantTotal = commande.articles.reduce((total, a) => total + Number(a.montant || 0), 0);
-    commande.dateFacture = new Date().toLocaleString();
-    if(typeof save === 'function') save();
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-    alert("✅ Facture enregistrée");
-    ouvrirDetailCommandeHDLP(id);
-}
-
-function supprimerCommandeHDLP(id){
-    if(!confirm("Supprimer cette commande ?")) return;
-    commandesHDLP = commandesHDLP.filter(c => c.id !== id);
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-    alert("Commande supprimée ✅");
-    listeCommandesHDLP();
-}
-
-function supprimerCommandeReceptionneeHDLP(id){
-    const commande = commandesHDLP.find(c => c.id === id);
-    if(!commande) return;
-    if(!confirm("La réception va être annulée et les stocks seront retirés. Continuer ?")) return;
-    commande.articles.forEach(article => {
-        const destination = article.destination;
-        const code = String(article.code);
-        if(typeof stockParCave !== 'undefined' && stockParCave[destination] && stockParCave[destination][code] !== undefined){
-            stockParCave[destination][code] = Number(stockParCave[destination][code] || 0) - Number(article.totalPieces || 0);
-            if(stockParCave[destination][code] <= 0){
-                delete stockParCave[destination][code];
-            }
-        }
-    });
-    commandesHDLP = commandesHDLP.filter(c => c.id !== id);
-    if(typeof save === 'function') save();
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-    alert("Réception annulée ✅");
-    listeCommandesReceptionneesHDLP();
-}
-
-function majFactureRecueHDLP(id){
-    const commande = commandesHDLP.find(c => c.id === id);
-    if(!commande) return;
-    const caseFacture = document.getElementById(`factureRecueHDLP_${id}`);
-    commande.factureRecue = caseFacture?.checked || false;
-    localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
-}
-
-function filtrerReceptionHDLP(){
-    const recherche = document.getElementById("rechercheReceptionHDLP").value.toLowerCase();
-    document.querySelectorAll(".commandeReceptionHDLP").forEach(carte => {
-        const fournisseur = (carte.dataset.fournisseur || "").toLowerCase();
-        const articles = (carte.dataset.articles || "").toLowerCase();
-        const visible = fournisseur.includes(recherche) || articles.includes(recherche);
-        carte.style.display = visible ? "" : "none";
-    });
-}
+                        oninput="recalculerDetailCommandeHDLP('${commande.id}', '${
