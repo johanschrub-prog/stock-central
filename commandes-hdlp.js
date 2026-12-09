@@ -8,6 +8,8 @@ let commandeHDLPCourante = {};
 let commandeHDLPArticles = {};
 let fournisseurCommandeHDLP = "";
 let destinationDefautHDLP = localStorage.getItem("destinationDefautHDLP") || "HDLP BAR";
+let filtreFactureRecueHDLP = false;
+let filtreSansFactureHDLP = false;
 
 function commandeHDLP() {
     ouvrirCommandeHDLP();
@@ -898,8 +900,22 @@ function majFactureRecueHDLP(id) {
     }
     localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
 }
-
+function filtrerCommandesReceptionneesHDLP() {
+    filtreFactureRecueHDLP = Boolean(document.getElementById("filtreFactureRecueHDLP")?.checked);
+    filtreSansFactureHDLP = Boolean(document.getElementById("filtreSansFactureHDLP")?.checked);
+    listeCommandesReceptionneesHDLP();
+}
 function listeCommandesReceptionneesHDLP() {
+    let receptionnees = commandesHDLP.filter(c => c.statut === "RECEPTIONNEE");
+
+    if (filtreFactureRecueHDLP && !filtreSansFactureHDLP) {
+        receptionnees = receptionnees.filter(c => Boolean(c.factureRecue));
+    } else if (filtreSansFactureHDLP && !filtreFactureRecueHDLP) {
+        receptionnees = receptionnees.filter(c => !c.factureRecue);
+    } else if (filtreFactureRecueHDLP && filtreSansFactureHDLP) {
+        receptionnees = [];
+    }
+
     let html = `
     <div class="card" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 20px; background: #fff;">
         <div style="margin-bottom: 15px;">
@@ -908,14 +924,32 @@ function listeCommandesReceptionneesHDLP() {
             </button>
         </div>
         <h2 style="margin-top: 0; color: #333; font-size: 20px;">✅ Commandes réceptionnées</h2>
-        <br>
+        <div style="display: flex; flex-wrap: wrap; gap: 15px; background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 8px; padding: 12px 15px; margin-bottom: 18px;">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #333; cursor: pointer; margin: 0;">
+                <input
+                    type="checkbox"
+                    id="filtreFactureRecueHDLP"
+                    ${filtreFactureRecueHDLP ? "checked" : ""}
+                    onchange="filtrerCommandesReceptionneesHDLP()"
+                    style="width: 16px; height: 16px; cursor: pointer;">
+                🧾 Factures reçues
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #333; cursor: pointer; margin: 0;">
+                <input
+                    type="checkbox"
+                    id="filtreSansFactureHDLP"
+                    ${filtreSansFactureHDLP ? "checked" : ""}
+                    onchange="filtrerCommandesReceptionneesHDLP()"
+                    style="width: 16px; height: 16px; cursor: pointer;">
+                ⏳ Facture non reçue
+            </label>
+        </div>
     `;
 
-    const receptionnees = commandesHDLP.filter(c => c.statut === "RECEPTIONNEE");
     if (receptionnees.length === 0) {
         html += `
         <div style="text-align: center; padding: 40px; color: #666; background: #f8f9fa; border-radius: 8px;">
-            <p style="margin: 0; font-size: 15px;">Aucune commande réceptionnée.</p>
+            <p style="margin: 0; font-size: 15px;">Aucune commande réceptionnée correspondante.</p>
         </div>
         `;
     } else {
@@ -927,8 +961,8 @@ function listeCommandesReceptionneesHDLP() {
                         <h4 style="margin: 0 0 5px 0; font-size: 16px; color: #333;">🚚 ${cmd.fournisseur}</h4>
                         <span style="font-size: 12px; color: #666;">📅 ${cmd.dateReception || cmd.date}</span>
                     </div>
-                    <span style="background: #d4edda; color: #155724; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
-                        ✅ ${cmd.statut}
+                    <span style="background: ${cmd.factureRecue ? '#d4edda' : '#fff3cd'}; color: ${cmd.factureRecue ? '#155724' : '#856404'}; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
+                        ${cmd.factureRecue ? '🧾 Facture reçue' : '⏳ Sans facture'}
                     </span>
                 </div>
                 <div style="display: flex; gap: 15px; margin-bottom: 15px; font-size: 14px;">
