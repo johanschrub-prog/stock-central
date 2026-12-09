@@ -744,3 +744,257 @@ function ajouterProduitCommandeRCLP(commandeId){
     localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
     ouvrirDetailCommandeRCLP(commandeId);
 }
+function recalculerDetailCommandeRCLP(commandeId, code, colisage) {
+    const col = Number(colisage) || 1;
+    const cartons = Math.max(0, Number(document.getElementById(`cartons_${commandeId}_${code}`)?.value || 0));
+    const pieces = Math.max(0, Number(document.getElementById(`pieces_${commandeId}_${code}`)?.value || 0));
+    const totalPieces = (cartons * col) + pieces;
+
+    const zoneTotal = document.getElementById(`totalDetail_${code}`);
+    if (zoneTotal) {
+        zoneTotal.textContent = totalPieces;
+    }
+
+    majMontantReceptionRCLP(commandeId, code, totalPieces);
+}
+
+function majMontantReceptionRCLP(commandeId, code, totalPiecesForce = null) {
+    let totalPieces = totalPiecesForce;
+    if (totalPieces === null) {
+        const zoneTotal = document.getElementById(`totalDetail_${code}`);
+        totalPieces = Number(zoneTotal?.textContent || 0);
+    }
+    const prix = Math.max(0, Number(document.getElementById(`prixReception_${commandeId}_${code}`)?.value || 0));
+    const champMontant = document.getElementById(`montantReception_${commandeId}_${code}`);
+    if (champMontant) {
+        champMontant.value = (totalPieces * prix).toFixed(2);
+    }
+}
+
+function majPrixReceptionRCLP(commandeId, code, totalPiecesInit) {
+    const zoneTotal = document.getElementById(`totalDetail_${code}`);
+    const totalPieces = zoneTotal ? Number(zoneTotal.textContent || 0) : Number(totalPiecesInit || 0);
+    const montant = Math.max(0, Number(document.getElementById(`montantReception_${commandeId}_${code}`)?.value || 0));
+    const champPrix = document.getElementById(`prixReception_${commandeId}_${code}`);
+    if (champPrix && totalPieces > 0) {
+        champPrix.value = (montant / totalPieces).toFixed(4);
+    }
+}
+
+function lireArticlesModifiesDetailRCLP(commande) {
+    return commande.articles.map(article => {
+        const code = article.code;
+        const col = Number(article.colisage) || 1;
+        const codeFournisseur = document.getElementById(`codeFournisseur_${commande.id}_${code}`)?.value ?? (article.codeFournisseur || "");
+        const destination = document.getElementById(`destination_${commande.id}_${code}`)?.value ?? (article.destination || destinationDefautRCLP);
+        const cartons = Math.max(0, Number(document.getElementById(`cartons_${commande.id}_${code}`)?.value ?? article.cartons ?? 0));
+        const pieces = Math.max(0, Number(document.getElementById(`pieces_${commande.id}_${code}`)?.value ?? article.pieces ?? 0));
+        const totalPieces = (cartons * col) + pieces;
+        const prix = Math.max(0, Number(document.getElementById(`prixReception_${commande.id}_${code}`)?.value ?? article.prix ?? 0));
+        const champMontant = document.getElementById(`montantReception_${commande.id}_${code}`);
+        const montant = champMontant !== null
+            ? Math.max(0, Number(champMontant.value || 0))
+            : totalPieces * prix;
+
+        return {
+            ...article,
+            codeFournisseur,
+            destination,
+            cartons,
+            pieces,
+            colisage: col,
+            totalPieces,
+            prix,
+            montant
+        };
+    });
+}
+
+function sauvegarderCommandeRCLP(id) {
+    const index = commandesRCLP.findIndex(c => c.id === id);
+    if (index === -1) return;
+
+    const articlesMaj = lireArticlesModifiesDetailRCLP(commandesRCLP[index]);
+    const montantTotal = articlesMaj.reduce((sum, a) => sum + Number(a.montant || 0), 0);
+
+    commandesRCLP[index] = {
+        ...commandesRCLP[index],
+        articles: articlesMaj,
+        montantTotal
+    };
+
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+    alert("Commande sauvegardée ✅");
+    ouvrirDetailCommandeRCLP(id);
+}
+
+function receptionnerCommandeRCLP(id) {
+    const index = commandesRCLP.findIndex(c => c.id === id);
+    if (index === -1) return;
+
+    const articlesMaj = lireArticlesModifiesDetailRCLP(commandesRCLP[index]);
+    const montantTotal = articlesMaj.reduce((sum, a) => sum + Number(a.montant || 0), 0);
+
+    try {
+        const inventaireStock = JSON.parse(localStorage.getItem("inventaireRCLP"));
+        if (inventaireStock && typeof inventaireStock === "object") {
+            articlesMaj.forEach(art => {
+                const dest = art.destination;
+                if (dest && Array.isArray(inventaireStock[dest])) {
+                    const ligneStock = inventaireStock[dest].find(p => String(p.code) === String(art.code));
+                    if (ligneStock) {
+                        ligneStock.stock = (Number(ligneStock.stock) || 0) + Number(art.totalPieces || 0);
+                        if (art.prix > 0) ligneStock.prix = art.prix;
+                    }
+                }
+            });
+            localStorage.setItem("inventaireRCLP", JSON.stringify(inventaireStock));
+        }
+    } catch (e) {}
+
+    commandesRCLP[index] = {
+        ...commandesRCLP[index],
+        articles: articlesMaj,
+        montantTotal,
+        statut: "RECEPTIONNEE",
+        dateReception: new Date().toLocaleString()
+    };
+
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+    alert("Commande réceptionnée ✅");
+    listeCommandesReceptionneesRCLP();
+}
+
+function supprimerLigneCommandeRCLP(commandeId, code) {
+    const commande = commandesRCLP.find(c => c.id === commandeId);
+    if (!commande) return;
+
+    commande.articles = commande.articles.filter(a => String(a.code) !== String(code));
+    commande.montantTotal = commande.articles.reduce((sum, a) => sum + Number(a.montant || 0), 0);
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+    ouvrirDetailCommandeRCLP(commandeId);
+}
+
+function supprimerCommandeRCLP(id) {
+    if (!confirm("Supprimer cette commande ?")) return;
+    commandesRCLP = commandesRCLP.filter(c => c.id !== id);
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+    listeCommandesRCLP();
+}
+
+function mettreAJourFactureRCLP(id) {
+    const index = commandesRCLP.findIndex(c => c.id === id);
+    if (index === -1) return;
+
+    const articlesMaj = lireArticlesModifiesDetailRCLP(commandesRCLP[index]);
+    const montantTotal = articlesMaj.reduce((sum, a) => sum + Number(a.montant || 0), 0);
+
+    commandesRCLP[index] = {
+        ...commandesRCLP[index],
+        articles: articlesMaj,
+        montantTotal,
+        factureRecue: true,
+        dateFacture: new Date().toLocaleString()
+    };
+
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+    alert("Facture mise à jour ✅");
+    ouvrirDetailCommandeRCLP(id);
+}
+
+function supprimerCommandeReceptionneeRCLP(id) {
+    const index = commandesRCLP.findIndex(c => c.id === id);
+    if (index === -1) return;
+    if (!confirm("Annuler la réception et remettre la commande en attente ?")) return;
+
+    const commande = commandesRCLP[index];
+    try {
+        const inventaireStock = JSON.parse(localStorage.getItem("inventaireRCLP"));
+        if (inventaireStock && typeof inventaireStock === "object") {
+            (commande.articles || []).forEach(art => {
+                const dest = art.destination;
+                if (dest && Array.isArray(inventaireStock[dest])) {
+                    const ligneStock = inventaireStock[dest].find(p => String(p.code) === String(art.code));
+                    if (ligneStock) {
+                        ligneStock.stock = Math.max(0, (Number(ligneStock.stock) || 0) - Number(art.totalPieces || 0));
+                    }
+                }
+            });
+            localStorage.setItem("inventaireRCLP", JSON.stringify(inventaireStock));
+        }
+    } catch (e) {}
+
+    commandesRCLP[index] = {
+        ...commande,
+        statut: "EN ATTENTE"
+    };
+
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+    alert("Réception annulée ✅");
+    listeCommandesRCLP();
+}
+
+function majFactureRecueRCLP(id) {
+    const commande = commandesRCLP.find(c => c.id === id);
+    if (!commande) return;
+    const caseCochée = document.getElementById(`factureRecueRCLP_${id}`)?.checked || false;
+    commande.factureRecue = caseCochée;
+    if (caseCochée && !commande.dateFacture) {
+        commande.dateFacture = new Date().toLocaleString();
+    }
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+}
+
+function listeCommandesReceptionneesRCLP() {
+    let html = `
+    <div class="card" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 20px; background: #fff;">
+        <div style="margin-bottom: 15px;">
+            <button onclick="ouvrirCommandeRCLP()" style="padding: 6px 14px; font-weight: bold; border-radius: 6px; cursor: pointer; border: 1px solid #ccc; background: #f8f9fa;">
+                ⬅ Retour
+            </button>
+        </div>
+        <h2 style="margin-top: 0; color: #333; font-size: 20px;">✅ Commandes réceptionnées</h2>
+        <br>
+    `;
+
+    const receptionnees = commandesRCLP.filter(c => c.statut === "RECEPTIONNEE");
+    if (receptionnees.length === 0) {
+        html += `
+        <div style="text-align: center; padding: 40px; color: #666; background: #f8f9fa; border-radius: 8px;">
+            <p style="margin: 0; font-size: 15px;">Aucune commande réceptionnée.</p>
+        </div>
+        `;
+    } else {
+        receptionnees.slice().reverse().forEach(cmd => {
+            html += `
+            <div style="border: 1px solid #e9ecef; border-radius: 10px; padding: 15px; margin-bottom: 15px; background: #fcfcfc; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+                    <div>
+                        <h4 style="margin: 0 0 5px 0; font-size: 16px; color: #333;">🚚 ${cmd.fournisseur}</h4>
+                        <span style="font-size: 12px; color: #666;">📅 ${cmd.dateReception || cmd.date}</span>
+                    </div>
+                    <span style="background: #d4edda; color: #155724; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: bold;">
+                        ✅ ${cmd.statut}
+                    </span>
+                </div>
+                <div style="display: flex; gap: 15px; margin-bottom: 15px; font-size: 14px;">
+                    <span style="background: #e7f1ff; color: #0d6efd; padding: 4px 8px; border-radius: 6px; font-weight: bold;">
+                        💰 ${Number(cmd.montantTotal || 0).toFixed(2)} €
+                    </span>
+                    <span style="background: #f1f3f5; color: #495057; padding: 4px 8px; border-radius: 6px; font-weight: bold;">
+                        📦 ${cmd.articles.length} article(s)
+                    </span>
+                </div>
+                <button
+                onclick="ouvrirDetailCommandeRCLP('${cmd.id}')"
+                style="width: 100%; background: #0d6efd; color: white; border: none; padding: 10px; font-weight: bold; border-radius: 6px; cursor: pointer;">
+                    👁️ Ouvrir la commande
+                </button>
+            </div>
+            `;
+        });
+    }
+
+    html += `</div>`;
+    document.getElementById("cards").innerHTML = html;
+}
