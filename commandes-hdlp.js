@@ -677,7 +677,7 @@ function ouvrirDetailCommandeHDLP(id){
         </button>
     </div>
     `;
-    if(commande.statut === "EN ATTENTE"){
+   if (commande.statut === "EN ATTENTE") {
         html += `
         <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; background: #fff; display: flex; flex-direction: column; gap: 10px;">
             <button onclick="sauvegarderCommandeHDLP('${commande.id}')" style="width: 100%; background: #6c757d; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;">
@@ -688,6 +688,14 @@ function ouvrirDetailCommandeHDLP(id){
             </button>
             <button style="width: 100%; background: #dc3545; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;" onclick="supprimerCommandeHDLP('${commande.id}')">
                 🗑️ Supprimer la commande
+            </button>
+        </div>
+        `;
+    } else {
+        html += `
+        <div class="card" style="border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; background: #fff; display: flex; flex-direction: column; gap: 10px;">
+            <button onclick="sauvegarderCommandeHDLP('${commande.id}')" style="width: 100%; background: #6c757d; color: white; border: none; padding: 11px; border-radius: 6px; font-weight: bold; cursor: pointer;">
+                💾 Sauvegarder les modifications
             </button>
         </div>
         `;
