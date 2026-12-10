@@ -792,24 +792,36 @@ function receptionnerCommandeHDLP(id) {
 
     const articlesMaj = lireArticlesModifiesDetailHDLP(commandesHDLP[index]);
     const montantTotal = articlesMaj.reduce((sum, a) => sum + Number(a.montant || 0), 0);
+    const historiqueGlobal = JSON.parse(localStorage.getItem("mouvements")) || [];
 
-    // Mise à jour éventuelle de l'inventaire local si présent
-    try {
-        const inventaireStock = JSON.parse(localStorage.getItem("inventaireHDLP"));
-        if (inventaireStock && typeof inventaireStock === "object") {
-            articlesMaj.forEach(art => {
-                const dest = art.destination;
-                if (dest && Array.isArray(inventaireStock[dest])) {
-                    const ligneStock = inventaireStock[dest].find(p => String(p.code) === String(art.code));
-                    if (ligneStock) {
-                        ligneStock.stock = (Number(ligneStock.stock) || 0) + Number(art.totalPieces || 0);
-                        if (art.prix > 0) ligneStock.prix = art.prix;
-                    }
-                }
-            });
-            localStorage.setItem("inventaireHDLP", JSON.stringify(inventaireStock));
+    articlesMaj.forEach(art => {
+        const cave = String(art.destination || "").trim();
+        const code = String(art.code || "").trim();
+        const qteRecue = Number(art.totalPieces || 0);
+
+        if (!cave || !code || qteRecue <= 0) return;
+
+        if (typeof stockParCave !== "undefined") {
+            if (!stockParCave[cave]) stockParCave[cave] = {};
+            const stockActuel = Number(stockParCave[cave][code] || 0);
+            stockParCave[cave][code] = stockActuel + qteRecue;
         }
-    } catch (e) {}
+
+        historiqueGlobal.push({
+            date: new Date().toISOString(),
+            code: code,
+            article: art.article,
+            cave: cave,
+            type: "ENTREE",
+            quantite: qteRecue,
+            origine: "RECEPTION HDLP"
+        });
+    });
+
+    if (typeof save === "function") {
+        save();
+    }
+    localStorage.setItem("mouvements", JSON.stringify(historiqueGlobal));
 
     commandesHDLP[index] = {
         ...commandesHDLP[index],
@@ -818,7 +830,6 @@ function receptionnerCommandeHDLP(id) {
         statut: "RECEPTIONNEE",
         dateReception: new Date().toLocaleString()
     };
-
     localStorage.setItem("commandesHDLP", JSON.stringify(commandesHDLP));
     alert("Commande réceptionnée ✅");
     listeCommandesReceptionneesHDLP();
