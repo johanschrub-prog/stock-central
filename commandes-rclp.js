@@ -836,23 +836,36 @@ function receptionnerCommandeRCLP(id) {
 
     const articlesMaj = lireArticlesModifiesDetailRCLP(commandesRCLP[index]);
     const montantTotal = articlesMaj.reduce((sum, a) => sum + Number(a.montant || 0), 0);
+    const historiqueGlobal = JSON.parse(localStorage.getItem("mouvements")) || [];
 
-    try {
-        const inventaireStock = JSON.parse(localStorage.getItem("inventaireRCLP"));
-        if (inventaireStock && typeof inventaireStock === "object") {
-            articlesMaj.forEach(art => {
-                const dest = art.destination;
-                if (dest && Array.isArray(inventaireStock[dest])) {
-                    const ligneStock = inventaireStock[dest].find(p => String(p.code) === String(art.code));
-                    if (ligneStock) {
-                        ligneStock.stock = (Number(ligneStock.stock) || 0) + Number(art.totalPieces || 0);
-                        if (art.prix > 0) ligneStock.prix = art.prix;
-                    }
-                }
-            });
-            localStorage.setItem("inventaireRCLP", JSON.stringify(inventaireStock));
+    articlesMaj.forEach(art => {
+        const cave = String(art.destination || "").trim();
+        const code = String(art.code || "").trim();
+        const qteRecue = Number(art.totalPieces || 0);
+
+        if (!cave || !code || qteRecue <= 0) return;
+
+        if (typeof stockParCave !== "undefined") {
+            if (!stockParCave[cave]) stockParCave[cave] = {};
+            const stockActuel = Number(stockParCave[cave][code] || 0);
+            stockParCave[cave][code] = stockActuel + qteRecue;
         }
-    } catch (e) {}
+
+        historiqueGlobal.push({
+            date: new Date().toISOString(),
+            code: code,
+            article: art.article,
+            cave: cave,
+            type: "ENTREE",
+            quantite: qteRecue,
+            origine: "RECEPTION RCLP"
+        });
+    });
+
+    if (typeof save === "function") {
+        save();
+    }
+    localStorage.setItem("mouvements", JSON.stringify(historiqueGlobal));
 
     commandesRCLP[index] = {
         ...commandesRCLP[index],
@@ -861,10 +874,46 @@ function receptionnerCommandeRCLP(id) {
         statut: "RECEPTIONNEE",
         dateReception: new Date().toLocaleString()
     };
-
     localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
     alert("Commande réceptionnée ✅");
     listeCommandesReceptionneesRCLP();
+}
+
+function supprimerCommandeReceptionneeRCLP(id) {
+    const index = commandesRCLP.findIndex(c => c.id === id);
+    if (index === -1) return;
+    if (!confirm("Annuler la réception et remettre la commande en attente ?")) return;
+
+    const commande = commandesRCLP[index];
+
+    if (typeof stockParCave !== "undefined") {
+        (commande.articles || []).forEach(art => {
+            const cave = String(art.destination || "").trim();
+            const code = String(art.code || "").trim();
+            const qte = Number(art.totalPieces || 0);
+            if (!cave || !code || qte <= 0) return;
+
+            if (stockParCave[cave]) {
+                const nouveauStock = Math.max(0, Number(stockParCave[cave][code] || 0) - qte);
+                if (nouveauStock === 0) {
+                    delete stockParCave[cave][code];
+                } else {
+                    stockParCave[cave][code] = nouveauStock;
+                }
+            }
+        });
+        if (typeof save === "function") {
+            save();
+        }
+    }
+
+    commandesRCLP[index] = {
+        ...commande,
+        statut: "EN ATTENTE"
+    };
+    localStorage.setItem("commandesRCLP", JSON.stringify(commandesRCLP));
+    alert("Réception annulée ✅");
+    listeCommandesRCLP();
 }
 
 function supprimerLigneCommandeRCLP(commandeId, code) {
